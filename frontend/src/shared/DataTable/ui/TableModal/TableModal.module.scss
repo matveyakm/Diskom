@@ -97,6 +97,45 @@
   }
 }
 
+.basisLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 24px 10px 24px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.basisCaption {
+  color: var(--text-muted);
+}
+
+.basisValue {
+  color: var(--text-primary);
+}
+
+.basisLink {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  &:hover {
+    opacity: 0.8;
+  }
+}
+
+.basisMissing {
+  color: #ef4444;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -185,14 +224,20 @@
 .blockTable {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.blockTableLabelCol {
+  width: 128px;
 }
 
 .blockTable th,
 .blockTable td {
   border: 1px solid var(--border-subtle);
-  padding: 6px 8px;
+  padding: 6px 10px;
   text-align: left;
   vertical-align: middle;
+  color: var(--text-primary);
 }
 
 .blockTable thead th {
@@ -205,6 +250,48 @@
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.blockTable td {
+  input, textarea, select {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 4px 0;
+    margin: 0;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--text-primary);
+    box-shadow: none;
+    appearance: none;
+    -webkit-appearance: none;
+
+    &::placeholder {
+      color: var(--text-muted);
+      opacity: 0.6;
+    }
+  }
+
+  input[type="date"] {
+    appearance: auto;
+    -webkit-appearance: auto;
+
+    &::-webkit-calendar-picker-indicator {
+      filter: var(--calendar-icon-filter);
+      cursor: pointer;
+    }
+  }
+
+  textarea {
+    resize: vertical;
+    min-height: 24px;
+  }
+}
+
+.blockTable td .viewValue {
+  padding: 0;
 }
 
 .fieldWrapper {

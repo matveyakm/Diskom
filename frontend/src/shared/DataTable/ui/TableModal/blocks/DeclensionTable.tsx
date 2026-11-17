@@ -9,21 +9,39 @@ export const DeclensionTable = ({block, fields, getValue, isEditing, errors, ser
     const byName = new Map(fields.map(f => [f.field, f]));
     const covered = new Set((block.rows ?? []).flatMap(r => r.fields));
     const rest = fields.filter(f => !covered.has(f.field));
+
+    // В конфиге колонки могут быть заданы короткими кодами ("Ф", "И", "О").
+    // Для заголовков берём полные названия из label полей первой строки
+    // ("Фамилия", "Имя", "Отчество"), убирая суффикс падежа.
+    const firstRowFields = block.rows?.[0]?.fields ?? [];
+    const columnLabels = (block.columns ?? []).map((column, idx) => {
+        if (column.trim().length > 2) return column;
+        const fieldName = firstRowFields[idx];
+        const label = fieldName ? byName.get(fieldName)?.label : undefined;
+        if (!label) return column;
+        const base = label.replace(/\s*\([^)]*\)\s*$/, "").trim();
+        return base || column;
+    });
+
     return (
         <>
             <table className={styles.blockTable}>
+                <colgroup>
+                    <col className={styles.blockTableLabelCol}/>
+                    {(block.columns ?? []).map((_, idx) => <col key={`col-${idx}`}/>)}
+                </colgroup>
                 {block.columns && (
                     <thead>
                         <tr>
                             <th/>
-                            {block.columns.map(c => <th key={c}>{c}</th>)}
+                            {columnLabels.map((c, idx) => <th key={`${c}-${idx}`} scope="col">{c}</th>)}
                         </tr>
                     </thead>
                 )}
                 <tbody>
                     {(block.rows ?? []).map(row => (
                         <tr key={row.label}>
-                            <th>{row.label}</th>
+                            <th scope="row">{row.label}</th>
                             {row.fields.map(name => {
                                 const field = byName.get(name);
                                 if (!field) return null;

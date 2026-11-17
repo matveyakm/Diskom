@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"shared/linkoutbox"
 	"shared/report"
 	"strconv"
 	"strings"
@@ -106,6 +107,10 @@ type CRUDRepository[T any] struct {
 	// nil = обычная печать без сборки; задаёт main.go сервиса при наличии
 	// слотов/if в шаблоне (без регистрации — громкая 500, а не пропуск).
 	ReportSlots map[string]report.SlotFunc
+	// LinkOutboxEnabled включает запись рёбер document_link в локальный outbox.
+	// Задаётся app.go только при наличии APP_REF и DOCUMENT_LINK_URL.
+	LinkOutboxEnabled bool
+	AppRef            string
 }
 
 // NewCRUDRepository creates a new repository instance
@@ -178,6 +183,23 @@ func (r *CRUDRepository[T]) Create(w http.ResponseWriter, req *http.Request) {
 			tx.Rollback()
 			r.writeError(w, "Failed to assign document number: "+err.Error(), http.StatusInternalServerError)
 			return
+		}
+	}
+
+	// Связь с основанием — в ту же транзакцию, через локальный outbox.
+	// При выключенном link (нет env) поведение не меняется.
+	if r.LinkOutboxEnabled {
+		if carrier, ok := any(&entity).(linkoutbox.BasisCarrier); ok {
+			parentID, parentEndpoint := carrier.Basis()
+			if parentID > 0 && parentEndpoint != "" {
+				if idc, ok := any(&entity).(linkoutbox.IDCarrier); ok {
+					if err := linkoutbox.Enqueue(tx, parentEndpoint, parentID, r.AppRef, idc.GetID(), 0); err != nil {
+						tx.Rollback()
+						r.writeError(w, "Failed to enqueue document link: "+err.Error(), http.StatusInternalServerError)
+						return
+					}
+				}
+			}
 		}
 	}
 

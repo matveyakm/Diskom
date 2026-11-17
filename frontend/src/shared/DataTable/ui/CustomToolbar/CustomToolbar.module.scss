@@ -9,11 +9,12 @@
 }
 
 .tableName {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text-primary);
-  min-width: 100px;
 }
 
 .count {
@@ -69,24 +70,27 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 0 0 auto;
 }
 
 .editNav {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex: 0 0 auto;
+  max-width: 0;
+  overflow: hidden;
   opacity: 0;
-  filter: blur(4px);
-  transform: translateY(6px);
+  transform: translateY(4px);
   pointer-events: none;
-  transition: opacity 0.25s ease,
-  filter 0.25s ease,
-  transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: max-width 0.22s ease,
+  opacity 0.16s ease,
+  transform 0.22s ease;
 }
 
 .visible {
+  max-width: 160px;
   opacity: 1;
-  filter: blur(0);
   transform: translateY(0);
   pointer-events: auto;
 }
@@ -95,12 +99,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 32px;
   height: 32px;
   width: 32px;
   border-radius: 6px;
   cursor: pointer;
   color: var(--text-secondary);
   background: transparent;
+  user-select: none;
 
   svg {
     height: 20px;
@@ -126,9 +132,9 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: transparent;
-  color: var(--text-primary);
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--primary-text);
   cursor: pointer;
   transition: all .15s ease;
 
@@ -139,8 +145,8 @@
   }
 
   &:hover {
-    background: var(--hover);
-    border-color: var(--border-subtle);
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
   }
 
   &:active {

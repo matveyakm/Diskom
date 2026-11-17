@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"shared/config"
 	restController "shared/controller"
+	"shared/linkoutbox"
 	"shared/sys"
 	"time"
 
@@ -67,11 +69,19 @@ func (a *App[T]) CreateConnection() {
 
 	a.ORM = db
 	a.Repository = restController.NewCRUDRepository[T](a.ORM, a.Cfg.Server.TableName)
+	a.Repository.AppRef = a.Cfg.Server.AppRef
+	a.Repository.LinkOutboxEnabled = a.Cfg.Server.LinkURL != "" && a.Cfg.Server.AppRef != ""
 	// Таблица files — во всех БД одинаково (AutoMigrate покрывает и
 	// существующие volume: initdb-скрипты для них уже не выполнятся).
 	// Отдельного DDL в db.sh нет осознанно: схема одна, владеет shared.
 	if err := restController.EnsureFileTable(a.ORM); err != nil {
 		panic(fmt.Errorf("files table migrate error: %w", err))
+	}
+	if a.Repository.LinkOutboxEnabled {
+		if err := linkoutbox.Ensure(a.ORM); err != nil {
+			panic(fmt.Errorf("link outbox migrate error: %w", err))
+		}
+		go linkoutbox.Run(context.Background(), a.ORM, a.Cfg.Server.LinkURL)
 	}
 	a.Files = restController.NewFileHandler(a.ORM, a.Cfg.Server.TableName)
 }

@@ -1,5 +1,5 @@
 import {FormBlock, FormField} from "@/entities/document/types";
-import {TableRow} from "@/shared/DataTable/types";
+import {BasisLink, TableRow} from "@/shared/DataTable/types";
 import {MenuItem} from "@/shared/api/fetchMenuData/types";
 
 export type TableModalProps<T extends TableRow = TableRow> = {
@@ -13,6 +13,13 @@ export type TableModalProps<T extends TableRow = TableRow> = {
     /** Куда показать сохранённую/проведённую запись (вместо закрытия).
      * Родитель обычно переключает модалку в просмотр этой строки. */
     onSavedRow?: (row: T) => void;
+    /** Основание для создаваемого документа (только режим create). */
+    basis?: BasisLink;
+    /** Открыть карточку другого документа (клик по строке основания). */
+    onOpenDocument?: (endpoint: string, id: number | string) => void;
+    /** Открыть дерево связанных документов. */
+    onOpenTree?: () => void;
+    canOpenTree?: boolean;
 };
 
 export type FieldRowProps = {

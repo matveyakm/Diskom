@@ -17,6 +17,10 @@ type DBConfig struct {
 type ServerConfig struct {
 	Port      int
 	TableName string
+	// AppRef — endpoint/ref этого сервиса для рёбер document_link.
+	AppRef string
+	// LinkURL — адрес ms_document_link; пусто = outbox/link выключены.
+	LinkURL string
 }
 
 type Config struct {
@@ -60,6 +64,9 @@ func InitConfig() (*Config, error) {
 	cfg.Server.Port = appPort
 
 	cfg.Server.TableName = getEnv("DB_TABLENAME", false)
+	// Необязательные: без них сервис работает как раньше, без outbox.
+	cfg.Server.AppRef = os.Getenv("APP_REF")
+	cfg.Server.LinkURL = os.Getenv("DOCUMENT_LINK_URL")
 
 	return &cfg, nil
 }

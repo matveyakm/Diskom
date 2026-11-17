@@ -1,0 +1,239 @@
+import {useEffect, useState} from "react";
+import {api} from "@/shared/api/AxiosClient";
+import type {MenuItem} from "@/shared/api/fetchMenuData/types";
+
+export type TreeRoot = {
+    endpoint: string;
+    id: number | string;
+    row: Record<string, unknown>;
+};
+
+export type TreeNode = {
+    key: string;
+    endpoint: string;
+    id: number | string;
+    row?: Record<string, unknown>;
+    meta?: MenuItem;
+    parentKey?: string;
+    childKeys: string[];
+    missing: boolean;
+    cycle: boolean;
+    error?: string;
+};
+
+type Args = {
+    open: boolean;
+    root: TreeRoot | null;
+    menuData: MenuItem[] | undefined;
+};
+
+type Result = {
+    nodes: Record<string, TreeNode>;
+    rootKey: string | null;
+    currentKey: string | null;
+    loading: boolean;
+    error: string | null;
+};
+
+type LinkEdge = {
+    parent_endpoint: string;
+    parent_id: number;
+    child_endpoint: string;
+    child_id: number;
+};
+
+type ComponentResponse = {
+    root?: {endpoint: string; id: number};
+    edges?: LinkEdge[] | null;
+};
+
+const keyOf = (endpoint: string, id: number | string): string => `${endpoint}:${id}`;
+
+const num = (value: unknown): number => {
+    const n = Number(value ?? 0);
+    return Number.isFinite(n) ? n : 0;
+};
+
+const sortChildKeys = (nodes: Record<string, TreeNode>, keys: string[]): string[] =>
+    [...new Set(keys)].sort((a, b) => {
+        const ra = nodes[a]?.row;
+        const rb = nodes[b]?.row;
+        const da = String(ra?.ddate ?? "");
+        const db = String(rb?.ddate ?? "");
+        if (da !== db) return da < db ? -1 : 1;
+        const ea = nodes[a]?.endpoint ?? "";
+        const eb = nodes[b]?.endpoint ?? "";
+        if (ea !== eb) return ea < eb ? -1 : 1;
+        return num(ra?.id) - num(rb?.id);
+    });
+
+export const useDocumentTree = ({open, root, menuData}: Args): Result => {
+    const [nodes, setNodes] = useState<Record<string, TreeNode>>({});
+    const [rootKey, setRootKey] = useState<string | null>(null);
+    const [currentKey, setCurrentKey] = useState<string | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!open || !root) return;
+
+        let cancelled = false;
+
+        (async () => {
+            setLoading(true);
+            setError(null);
+            setNodes({});
+            setRootKey(null);
+
+            const currentKeyValue = keyOf(root.endpoint, root.id);
+            setCurrentKey(currentKeyValue);
+
+            let component: ComponentResponse;
+            try {
+                component = await api.get<ComponentResponse>("/api/document_link/component", {
+                    params: {
+                        endpoint: root.endpoint,
+                        id: String(root.id),
+                    },
+                    timeout: 10000,
+                });
+            } catch (err) {
+                if (cancelled) return;
+                console.error("[tree] не удалось получить связи", err);
+                setError("Не удалось получить связи: link-сервис недоступен");
+                setLoading(false);
+                return;
+            }
+            if (cancelled) return;
+
+            if (!component || typeof component !== "object" || !component.root
+                || typeof component.root.endpoint !== "string" || !component.root.id) {
+                console.error("[tree] некорректный ответ link-сервиса", component);
+                setError("Не удалось получить связи: link-сервис недоступен");
+                setLoading(false);
+                return;
+            }
+
+            const edges = Array.isArray(component.edges) ? component.edges : [];
+            const graphRoot = {endpoint: component.root.endpoint, id: component.root.id};
+
+            const specs = new Map<string, {endpoint: string; id: number | string}>();
+            const addSpec = (endpoint: string, id: number | string) => {
+                const key = keyOf(endpoint, id);
+                if (!specs.has(key)) specs.set(key, {endpoint, id});
+            };
+            addSpec(graphRoot.endpoint, graphRoot.id);
+            addSpec(root.endpoint, root.id);
+            for (const edge of edges) {
+                addSpec(edge.parent_endpoint, edge.parent_id);
+                addSpec(edge.child_endpoint, edge.child_id);
+            }
+
+            const groups = new Map<string, number[]>();
+            for (const spec of specs.values()) {
+                const id = Number(spec.id);
+                if (!Number.isFinite(id) || id <= 0) continue;
+                const list = groups.get(spec.endpoint) ?? [];
+                list.push(id);
+                groups.set(spec.endpoint, list);
+            }
+
+            const details = new Map<string, Record<string, unknown>>();
+            const failedEndpoints: string[] = [];
+            await Promise.all([...groups.entries()].map(async ([endpoint, ids]) => {
+                for (let i = 0; i < ids.length; i += 100) {
+                    const chunk = ids.slice(i, i + 100);
+                    try {
+                        const response = await api.get<{data?: Record<string, unknown>[]} | Record<string, unknown>[]>(
+                            `/api/${endpoint}`,
+                            {params: {ids: chunk.join(","), limit: "100"}, timeout: 10000},
+                        );
+                        if (!response || typeof response !== "object") {
+                            throw new Error("Invalid details response");
+                        }
+                        const rows = Array.isArray(response)
+                            ? response
+                            : (Array.isArray(response.data) ? response.data : []);
+                        for (const row of rows) {
+                            const id = num(row.id);
+                            if (id > 0) details.set(keyOf(endpoint, id), row);
+                        }
+                    } catch (err) {
+                        if (!cancelled) {
+                            console.error(`[tree] не удалось загрузить ${endpoint}`, err);
+                            failedEndpoints.push(endpoint);
+                        }
+                    }
+                }
+            }));
+            if (cancelled) return;
+
+            const nextNodes: Record<string, TreeNode> = {};
+            const upsert = (endpoint: string, id: string | number): TreeNode => {
+                const key = keyOf(endpoint, id);
+                const existing = nextNodes[key];
+                if (existing) return existing;
+
+                const baseRow = key === currentKeyValue
+                    ? root.row
+                    : undefined;
+                const row = details.get(key) ?? baseRow;
+                const node: TreeNode = {
+                    key,
+                    endpoint,
+                    id,
+                    row,
+                    meta: menuData?.find(item => item.ref === endpoint),
+                    childKeys: [],
+                    missing: !row,
+                    cycle: false,
+                };
+                nextNodes[key] = node;
+                return node;
+            };
+
+            const graphRootKey = keyOf(graphRoot.endpoint, graphRoot.id);
+            upsert(root.endpoint, root.id);
+            upsert(graphRoot.endpoint, graphRoot.id);
+
+            for (const edge of edges) {
+                if (!edge.parent_endpoint || !edge.child_endpoint) continue;
+                const parentKey = keyOf(edge.parent_endpoint, num(edge.parent_id));
+                const childKey = keyOf(edge.child_endpoint, num(edge.child_id));
+                if (parentKey === childKey) {
+                    const node = upsert(edge.child_endpoint, num(edge.child_id));
+                    node.cycle = true;
+                    continue;
+                }
+                const parent = upsert(edge.parent_endpoint, num(edge.parent_id));
+                const child = upsert(edge.child_endpoint, num(edge.child_id));
+                if (!parent.childKeys.includes(childKey)) parent.childKeys.push(childKey);
+                if (!child.parentKey) child.parentKey = parentKey;
+            }
+
+            for (const node of Object.values(nextNodes)) {
+                node.childKeys = sortChildKeys(nextNodes, node.childKeys);
+            }
+
+            if (failedEndpoints.length > 0) {
+                setError(`Не удалось загрузить реквизиты: ${[...new Set(failedEndpoints)].join(", ")}`);
+            }
+
+            setNodes(nextNodes);
+            setRootKey(graphRootKey);
+            setCurrentKey(currentKeyValue);
+            setLoading(false);
+        })().catch(err => {
+            if (cancelled) return;
+            console.error("[tree] не удалось построить дерево", err);
+            setError("Не удалось построить дерево");
+            setLoading(false);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [open, root, menuData]);
+
+    return {nodes, rootKey, currentKey, loading, error};
+};

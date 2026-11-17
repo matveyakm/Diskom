@@ -31,3 +31,8 @@ type Object struct {
 func (o *Object) GetID() int64 {
 	return o.Id
 }
+
+// Basis returns the direct basis pair for document_link.
+func (o *Object) Basis() (int64, string) {
+	return o.IdBasis, o.EndpointBasis
+}

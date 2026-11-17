@@ -13,6 +13,14 @@ export interface TableRow {
     id: number | string;
 }
 
+/** Ссылка на документ-основание (пара endpoint + id). */
+export type BasisLink = {
+    id: number | string;
+    endpoint: string;
+    /** Готовая подпись источника; в просмотре заполняется из загруженной строки. */
+    label: string;
+};
+
 export type DocumentsTableProps<T extends TableRow = TableRow> = {
     columns: TableColumnConfig[];
     rows: T[];
@@ -24,6 +32,8 @@ export type DocumentsTableProps<T extends TableRow = TableRow> = {
     totalCount: number;
     onPageChange: (page: number) => void;
     tableMeta?: MenuItem;
+    /** Все системные объекты — для списка целевых видов «на основании». */
+    menuData?: MenuItem[];
     /** Excel-фильтры; окно открывается кнопкой тулбара, коммит — одной кнопкой. */
     sort?: ColumnSort | null;
     columnFilters?: TableColumnFilters;
