@@ -8,4 +8,14 @@ certs/discom.spbgu.localhost+1-key.pem
 docker-compose.yaml
 source/directory/ms_system_object_directory/dbshell/db.sh
 MEMORY.md
+
+auth/parameters.env
+
+# Go build artifacts and local logs
+source/**/main
+auth/forward-auth
+source/report/ms_job_report/ms_job_report
+*.test
+*.out
+*.log
 .env

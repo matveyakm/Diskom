@@ -1,0 +1,11 @@
+http:
+  middlewares:
+    forward-auth:
+      forwardAuth:
+        address: "http://forward-auth:8080/auth/verify"
+        authResponseHeaders:
+          - X-Forwarded-User
+          - X-Forwarded-Email
+          - X-Forwarded-Employee-Id
+          - X-Forwarded-Vk-Id
+        preserveLocationHeader: true

@@ -15,3 +15,4 @@
       - "traefik.http.services.api_ms_job_report.loadbalancer.server.port=8443"
       - "traefik.http.routers.api_ms_job_report.entrypoints=websecure"
       - "traefik.http.routers.api_ms_job_report.tls=true"
+      - "traefik.http.routers.api_ms_job_report.middlewares=forward-auth@file"

@@ -17,23 +17,12 @@ const TablePage = () => {
 };
 
 const TableView = ({docName}: { docName: string | undefined }) => {
-    const {data: menuData} = useMenuData();
+    const {data: menuData, isLoading: isMenuLoading, isError: isMenuError} = useMenuData();
 
     const tableMeta = useMemo(
         () => menuData?.find(item => item.ref === docName),
         [menuData, docName],
     );
-
-    const tableType = useMemo((): 1 | 2 | null => {
-        if (!tableMeta) return null;
-
-        const groupId = tableMeta.id_group || tableMeta.id;
-
-        if (groupId === 1) return 1;
-        if (groupId === 2) return 2;
-
-        return null;
-    }, [tableMeta]);
 
     const [page, setPage] = useState(1);
     const PAGE_SIZE = 50;
@@ -98,7 +87,7 @@ const TableView = ({docName}: { docName: string | undefined }) => {
         document.title = tableMeta?.table_title || "Просмотр таблицы";
     }, [tableMeta?.table_title]);
 
-    if (isLoading || !tableType) {
+    if (isMenuLoading || isLoading) {
         return (
             <div className={styles.wrapper}>
                 <div className={styles.loader}>
@@ -109,7 +98,7 @@ const TableView = ({docName}: { docName: string | undefined }) => {
         );
     }
 
-    if (isError) {
+    if (isMenuError || isError) {
         return (
             <div className={styles.wrapper}>
                 <div className={styles.error}>
@@ -118,6 +107,18 @@ const TableView = ({docName}: { docName: string | undefined }) => {
                     <button className={styles.retryBtn} onClick={() => refetch()}>
                         Повторить
                     </button>
+                </div>
+            </div>
+        );
+    }
+
+    if (!tableMeta) {
+        return (
+            <div className={styles.wrapper}>
+                <div className={styles.error}>
+                    <span className={styles.errorIcon}>⚠</span>
+                    <p className={styles.errorText}>Таблица не найдена</p>
+                    <p className={styles.errorHint}>Объект «{docName}» отсутствует в конфигурации.</p>
                 </div>
             </div>
         );

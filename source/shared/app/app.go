@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"shared/authz"
 	"shared/config"
 	restController "shared/controller"
 	"shared/sys"
@@ -20,6 +21,7 @@ type App[T any] struct {
 	Mux        *http.ServeMux
 	Cfg        *config.Config
 	Repository *restController.CRUDRepository[T]
+	Authz      *authz.Middleware
 }
 
 func (a *App[T]) CreateConnection() {
@@ -64,6 +66,18 @@ func (a *App[T]) CreateConnection() {
 
 	a.ORM = db
 	a.Repository = restController.NewCRUDRepository[T](a.ORM, a.Cfg.Server.TableName)
+	a.Authz = authz.New(authz.Config{
+		Enabled:                  cfg.Authz.Enabled,
+		TableName:                cfg.Server.TableName,
+		SystemObjectID:           cfg.Authz.SystemObjectID,
+		EmployeeDirectoryURL:     cfg.Authz.EmployeeDirectoryURL,
+		RoleGroupLedgerURL:       cfg.Authz.RoleGroupLedgerURL,
+		RolePrivilegeLedgerURL:   cfg.Authz.RolePrivilegeLedgerURL,
+		SystemObjectDirectoryURL: cfg.Authz.SystemObjectDirectoryURL,
+		CacheTTL:                 cfg.Authz.CacheTTL,
+		RequestTimeout:           cfg.Authz.RequestTimeout,
+		AdminEmployeeIDs:         cfg.Authz.AdminEmployeeIDs,
+	})
 }
 
 func (a *App[T]) CreateRoutes() {
@@ -73,7 +87,11 @@ func (a *App[T]) CreateRoutes() {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("Service is running"))
 	})
-	mux.HandleFunc(basePath, a.Repository.HandleRequest)
+	handler := http.Handler(http.HandlerFunc(a.Repository.HandleRequest))
+	if a.Authz != nil {
+		handler = a.Authz.Wrap(handler)
+	}
+	mux.Handle(basePath, handler)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"status":"healthy"}`))
