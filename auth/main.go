@@ -20,6 +20,8 @@ func main() {
 	mux.HandleFunc("/auth/login", app.login)
 	mux.HandleFunc("/auth/callback", app.callback)
 	mux.HandleFunc("/auth/mock-login", app.mockLogin)
+	mux.HandleFunc("/auth/select-role", app.selectRole)
+	mux.HandleFunc("/auth/switch-role", app.switchRole)
 	mux.HandleFunc("/auth/email/login", app.emailLogin)
 	mux.HandleFunc("/auth/email/verify", app.emailVerify)
 	mux.HandleFunc("/auth/logout", app.logout)

@@ -12,18 +12,20 @@ import (
 )
 
 type Config struct {
-	Addr                 string
-	Provider             string
-	BaseURL              string
-	EmployeeDirectoryURL string
-	SessionSecret        []byte
-	SessionTTL           time.Duration
-	StateTTL             time.Duration
-	CookieSecure         bool
-	CookieDomain         string
-	VK                   VKConfig
-	Email                EmailConfig
-	MockUsers            []User
+	Addr                  string
+	Provider              string
+	BaseURL               string
+	EmployeeDirectoryURL  string
+	RoleGroupLedgerURL    string
+	RoleGroupDirectoryURL string
+	SessionSecret         []byte
+	SessionTTL            time.Duration
+	StateTTL              time.Duration
+	CookieSecure          bool
+	CookieDomain          string
+	VK                    VKConfig
+	Email                 EmailConfig
+	MockUsers             []User
 }
 
 type EmailConfig struct {
@@ -53,14 +55,16 @@ type VKConfig struct {
 
 func loadConfig() Config {
 	cfg := Config{
-		Addr:                 env("AUTH_ADDR", ":8080"),
-		Provider:             strings.ToLower(env("AUTH_PROVIDER", "mock")),
-		BaseURL:              strings.TrimRight(env("AUTH_BASE_URL", "https://discom.spbgu.localhost:8443"), "/"),
-		EmployeeDirectoryURL: strings.TrimRight(env("AUTH_EMPLOYEE_DIRECTORY_URL", "http://api_ms_employee_directory:8443"), "/"),
-		SessionTTL:           envDuration("AUTH_SESSION_TTL", 8*time.Hour),
-		StateTTL:             envDuration("AUTH_STATE_TTL", 10*time.Minute),
-		CookieSecure:         envBool("AUTH_COOKIE_SECURE", true),
-		CookieDomain:         os.Getenv("AUTH_COOKIE_DOMAIN"),
+		Addr:                  env("AUTH_ADDR", ":8080"),
+		Provider:              strings.ToLower(env("AUTH_PROVIDER", "mock")),
+		BaseURL:               strings.TrimRight(env("AUTH_BASE_URL", "https://discom.spbgu.localhost:8443"), "/"),
+		EmployeeDirectoryURL:  strings.TrimRight(env("AUTH_EMPLOYEE_DIRECTORY_URL", "http://api_ms_employee_directory:8443"), "/"),
+		RoleGroupLedgerURL:    strings.TrimRight(env("AUTH_ROLE_GROUP_LEDGER_URL", "http://api_ms_role_group_data_ledger:8443"), "/"),
+		RoleGroupDirectoryURL: strings.TrimRight(env("AUTH_ROLE_GROUP_DIRECTORY_URL", "http://api_ms_role_group_directory:8443"), "/"),
+		SessionTTL:            envDuration("AUTH_SESSION_TTL", 8*time.Hour),
+		StateTTL:              envDuration("AUTH_STATE_TTL", 10*time.Minute),
+		CookieSecure:          envBool("AUTH_COOKIE_SECURE", true),
+		CookieDomain:          os.Getenv("AUTH_COOKIE_DOMAIN"),
 		VK: VKConfig{
 			ClientID:     os.Getenv("VK_CLIENT_ID"),
 			ClientSecret: os.Getenv("VK_CLIENT_SECRET"),
@@ -112,10 +116,14 @@ func loadConfig() Config {
 		log.Fatal("VK_CLIENT_ID is required when AUTH_PROVIDER=vk")
 	}
 
-	if cfg.Provider == "vk" || cfg.Provider == "email" {
-		u, err := url.Parse(cfg.EmployeeDirectoryURL)
+	for name, value := range map[string]string{
+		"AUTH_EMPLOYEE_DIRECTORY_URL":   cfg.EmployeeDirectoryURL,
+		"AUTH_ROLE_GROUP_LEDGER_URL":    cfg.RoleGroupLedgerURL,
+		"AUTH_ROLE_GROUP_DIRECTORY_URL": cfg.RoleGroupDirectoryURL,
+	} {
+		u, err := url.Parse(value)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			log.Fatalf("AUTH_EMPLOYEE_DIRECTORY_URL must be an absolute http(s) URL, got %q", cfg.EmployeeDirectoryURL)
+			log.Fatalf("%s must be an absolute http(s) URL, got %q", name, value)
 		}
 	}
 
@@ -217,5 +225,5 @@ func envBool(key string, fallback bool) bool {
 }
 
 func (c Config) String() string {
-	return fmt.Sprintf("provider=%s addr=%s redirect_uri=%s employee_directory=%s", c.Provider, c.Addr, c.VK.RedirectURI, c.EmployeeDirectoryURL)
+	return fmt.Sprintf("provider=%s addr=%s redirect_uri=%s employee_directory=%s role_group_ledger=%s role_group_directory=%s", c.Provider, c.Addr, c.VK.RedirectURI, c.EmployeeDirectoryURL, c.RoleGroupLedgerURL, c.RoleGroupDirectoryURL)
 }

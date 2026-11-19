@@ -9,11 +9,14 @@ export type AuthUser = {
     avatar?: string;
     employee_id?: number;
     job?: string;
+    role_group_id?: number;
+    role_id?: number;
+    role_group_name?: string;
 };
 
 export type AuthMeResponse = {
     user: AuthUser;
-    provider: "mock" | "vk";
+    provider: "mock" | "vk" | "email";
 };
 
 export const fetchMe = () => api.get<AuthMeResponse>("/auth/me");

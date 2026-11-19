@@ -8,4 +8,6 @@ http:
           - X-Forwarded-Email
           - X-Forwarded-Employee-Id
           - X-Forwarded-Vk-Id
+          - X-Forwarded-Role-Group-Id
+          - X-Forwarded-Role-Id
         preserveLocationHeader: true

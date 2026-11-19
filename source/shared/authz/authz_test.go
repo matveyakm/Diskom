@@ -15,6 +15,7 @@ type testBackend struct {
 	employeeMail string
 	employeeVK   string
 	roleID       int64
+	groupRoles   map[int64]int64
 	objectID     int64
 	privileges   []int64
 
@@ -72,8 +73,28 @@ func (b *testBackend) employeeRole(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"data": []any{}})
 		return
 	}
+
+	groupID := int64(5)
+	roleID := b.roleID
+	if raw := r.URL.Query().Get("id_role_group"); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			writeJSON(w, map[string]any{"data": []any{}})
+			return
+		}
+		groupID = parsed
+	}
+	if b.groupRoles != nil {
+		var ok bool
+		roleID, ok = b.groupRoles[groupID]
+		if !ok {
+			writeJSON(w, map[string]any{"data": []any{}})
+			return
+		}
+	}
+
 	writeJSON(w, map[string]any{"data": []map[string]any{{
-		"id": 1, "id_role": b.roleID, "id_employee": b.employeeID, "id_role_group": 5, "balance": 1,
+		"id": 1, "id_role": roleID, "id_employee": b.employeeID, "id_role_group": groupID, "balance": 1,
 	}}})
 }
 
@@ -235,5 +256,48 @@ func TestPrivilegesAreCached(t *testing.T) {
 	if backend.roleCalls.Load() != 0 || backend.privilegeCalls.Load() != 0 || backend.objectCalls.Load() != 0 {
 		t.Fatalf("cached request called backends: role=%d privilege=%d object=%d",
 			backend.roleCalls.Load(), backend.privilegeCalls.Load(), backend.objectCalls.Load())
+	}
+}
+
+func TestSelectedRoleGroupUsesSeparateCache(t *testing.T) {
+	backend := baseBackend()
+	backend.groupRoles = map[int64]int64{5: 7, 8: 9}
+	backend.privileges = []int64{PrivilegeView}
+	middleware := newTestMiddleware(t, backend, "roles_directory")
+
+	headers := map[string]string{
+		"X-Forwarded-Employee-Id":   "42",
+		"X-Forwarded-Role-Group-Id": "5",
+	}
+	if status, called := serve(t, middleware, http.MethodGet, headers); status != http.StatusNoContent || !called {
+		t.Fatalf("first request status=%d called=%v", status, called)
+	}
+
+	backend.privileges = []int64{PrivilegeEdit}
+	headers["X-Forwarded-Role-Group-Id"] = "8"
+	if status, called := serve(t, middleware, http.MethodPut, headers); status != http.StatusNoContent || !called {
+		t.Fatalf("second role status=%d called=%v, want separate cache entry", status, called)
+	}
+}
+
+func TestSelectedRoleGroupMustBelongToEmployee(t *testing.T) {
+	backend := baseBackend()
+	backend.groupRoles = map[int64]int64{5: 7}
+	middleware := newTestMiddleware(t, backend, "roles_directory")
+
+	status, called := serve(t, middleware, http.MethodGet, map[string]string{
+		"X-Forwarded-Employee-Id":   "42",
+		"X-Forwarded-Role-Group-Id": "8",
+	})
+	if status != http.StatusForbidden || called {
+		t.Fatalf("status=%d called=%v, want 403 false", status, called)
+	}
+}
+
+func TestRoleGroupDirectorySourceReadBypassesAuthorization(t *testing.T) {
+	middleware := newTestMiddleware(t, baseBackend(), "role_group_directory")
+	status, called := serve(t, middleware, http.MethodGet, nil)
+	if status != http.StatusNoContent || !called {
+		t.Fatalf("status=%d called=%v, want 204 true", status, called)
 	}
 }

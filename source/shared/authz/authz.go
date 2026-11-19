@@ -62,6 +62,7 @@ type Middleware struct {
 
 type cacheKey struct {
 	employeeID     int64
+	roleGroupID    int64
 	systemObjectID int64
 }
 
@@ -104,6 +105,7 @@ type listResponse[T any] struct {
 var sourceReadTables = map[string]struct{}{
 	"employee_directory":         {},
 	"role_group_data_ledger":     {},
+	"role_group_directory":       {},
 	"role_privilege_data_ledger": {},
 	"system_object_directory":    {},
 }
@@ -142,13 +144,19 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			return
 		}
 
+		roleGroupID, err := m.roleGroupID(r)
+		if err != nil {
+			m.writeError(w, err)
+			return
+		}
+
 		systemObjectID, err := m.systemObjectID(r.Context())
 		if err != nil {
 			m.writeError(w, &Error{Status: http.StatusServiceUnavailable, Err: err})
 			return
 		}
 
-		privileges, err := m.privileges(r.Context(), employeeID, systemObjectID)
+		privileges, err := m.privileges(r.Context(), employeeID, roleGroupID, systemObjectID)
 		if err != nil {
 			m.writeError(w, err)
 			return
@@ -193,6 +201,18 @@ func (m *Middleware) employeeID(ctx context.Context, r *http.Request) (int64, er
 		return m.lookupEmployeeByVKID(ctx, vkID)
 	}
 	return 0, &Error{Status: http.StatusUnauthorized, Err: errMissingIdentity}
+}
+
+func (m *Middleware) roleGroupID(r *http.Request) (int64, error) {
+	raw := strings.TrimSpace(r.Header.Get("X-Forwarded-Role-Group-Id"))
+	if raw == "" {
+		return 0, nil
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, &Error{Status: http.StatusUnauthorized, Err: errMissingIdentity}
+	}
+	return id, nil
 }
 
 func (m *Middleware) lookupEmployeeByEmail(ctx context.Context, email string) (int64, error) {
@@ -272,8 +292,8 @@ func (m *Middleware) systemObjectID(ctx context.Context) (int64, error) {
 	return m.objectID, nil
 }
 
-func (m *Middleware) privileges(ctx context.Context, employeeID, systemObjectID int64) (map[int64]struct{}, error) {
-	key := cacheKey{employeeID: employeeID, systemObjectID: systemObjectID}
+func (m *Middleware) privileges(ctx context.Context, employeeID, roleGroupID, systemObjectID int64) (map[int64]struct{}, error) {
+	key := cacheKey{employeeID: employeeID, roleGroupID: roleGroupID, systemObjectID: systemObjectID}
 	if cached, ok := m.cache.Load(key); ok {
 		entry := cached.(cacheEntry)
 		if time.Now().Before(entry.expiresAt) {
@@ -282,7 +302,7 @@ func (m *Middleware) privileges(ctx context.Context, employeeID, systemObjectID 
 		m.cache.Delete(key)
 	}
 
-	role, err := m.employeeRole(ctx, employeeID)
+	role, err := m.employeeRole(ctx, employeeID, roleGroupID)
 	if err != nil {
 		return nil, err
 	}
@@ -312,19 +332,25 @@ func (m *Middleware) privileges(ctx context.Context, employeeID, systemObjectID 
 	return privileges, nil
 }
 
-func (m *Middleware) employeeRole(ctx context.Context, employeeID int64) (int64, error) {
+func (m *Middleware) employeeRole(ctx context.Context, employeeID, roleGroupID int64) (int64, error) {
 	params := url.Values{}
 	params.Set("id_employee", strconv.FormatInt(employeeID, 10))
 	params.Set("balance__gt", "0")
 	params.Set("sort", "id")
 	params.Set("order", "desc")
 	params.Set("limit", "1")
+	if roleGroupID > 0 {
+		params.Set("id_role_group", strconv.FormatInt(roleGroupID, 10))
+	}
 
 	entries, err := getList[roleGroupLedgerEntry](ctx, m.client, m.endpoint(m.cfg.RoleGroupLedgerURL, "role_group_data_ledger"), params)
 	if err != nil {
 		return 0, &Error{Status: http.StatusServiceUnavailable, Err: err}
 	}
 	if len(entries) == 0 || entries[0].IDRole <= 0 {
+		return 0, &Error{Status: http.StatusForbidden, Err: errEmployeeDenied}
+	}
+	if roleGroupID > 0 && entries[0].IDRoleGroup != roleGroupID {
 		return 0, &Error{Status: http.StatusForbidden, Err: errEmployeeDenied}
 	}
 	return entries[0].IDRole, nil

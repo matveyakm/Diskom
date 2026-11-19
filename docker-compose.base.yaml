@@ -159,7 +159,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=disciplinary-committee_vnet"
-      - "traefik.http.routers.forward-auth.rule=(Host(`discom.spbgu.90.188.89.63.nip.io`) || Host(`discom.spbgu.localhost`)) && (Path(`/auth/login`) || Path(`/auth/callback`) || Path(`/auth/logout`) || Path(`/auth/me`) || Path(`/auth/logged-out`) || Path(`/auth/health`) || Path(`/auth/mock-login`) || Path(`/auth/email/login`) || Path(`/auth/email/verify`))"
+      - "traefik.http.routers.forward-auth.rule=(Host(`discom.spbgu.90.188.89.63.nip.io`) || Host(`discom.spbgu.localhost`)) && (Path(`/auth/login`) || Path(`/auth/callback`) || Path(`/auth/logout`) || Path(`/auth/me`) || Path(`/auth/logged-out`) || Path(`/auth/health`) || Path(`/auth/mock-login`) || Path(`/auth/email/login`) || Path(`/auth/email/verify`) || Path(`/auth/select-role`) || Path(`/auth/switch-role`))"
       - "traefik.http.routers.forward-auth.entrypoints=websecure"
       - "traefik.http.routers.forward-auth.tls=true"
       - "traefik.http.routers.forward-auth.priority=1000"

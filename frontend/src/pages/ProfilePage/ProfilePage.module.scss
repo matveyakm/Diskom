@@ -82,6 +82,13 @@
   }
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.secondary,
 .logout {
   display: inline-flex;
   align-items: center;
@@ -96,6 +103,11 @@
   &:hover {
     background: var(--border-default);
   }
+}
+
+.secondary {
+  background: transparent;
+  border: 1px solid var(--border-default);
 }
 
 .state {

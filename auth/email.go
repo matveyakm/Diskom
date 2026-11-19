@@ -313,13 +313,8 @@ func (a *App) emailVerify(w http.ResponseWriter, r *http.Request) {
 		Email:      ch.Email,
 		EmployeeID: entry.ID,
 	}
-	if err := a.setSession(w, user); err != nil {
-		log.Printf("set session failed: %v", err)
-		a.renderError(w, http.StatusInternalServerError, "Не удалось создать сессию.")
-		return
-	}
 	a.clearState(w)
-	http.Redirect(w, r, sanitizeRedirect(ch.Redirect), http.StatusFound)
+	a.completeLogin(w, r, user, ch.Redirect)
 }
 
 func (a *App) issueEmailCode(email, redirect string) (issuedEmailCode, error) {

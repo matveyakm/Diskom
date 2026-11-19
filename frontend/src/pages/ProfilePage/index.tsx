@@ -18,6 +18,12 @@ const ProfilePage = () => {
         );
     }
 
+    const providerLabel = {
+        vk: "VK ID",
+        email: "Код по почте",
+        mock: "Локальный вход (mock)",
+    }[data.provider];
+
     const initials = user.name
         .split(/\s+/)
         .filter(Boolean)
@@ -48,7 +54,7 @@ const ProfilePage = () => {
                     </div>
                     <div>
                         <dt>Способ входа</dt>
-                        <dd>{data.provider === "vk" ? "VK ID" : "Локальный вход (mock)"}</dd>
+                        <dd>{providerLabel}</dd>
                     </div>
                     {user.vk_id && (
                         <div>
@@ -62,9 +68,20 @@ const ProfilePage = () => {
                             <dd>{user.employee_id}</dd>
                         </div>
                     ) : null}
+                    {user.employee_id ? (
+                        <div>
+                            <dt>Роль</dt>
+                            <dd>{user.role_group_name || "не выбрана"}</dd>
+                        </div>
+                    ) : null}
                 </dl>
 
-                <a className={styles.logout} href="/auth/logout">Выйти из системы</a>
+                <div className={styles.actions}>
+                    {user.employee_id ? (
+                        <a className={styles.secondary} href="/auth/switch-role?rd=/profile">Сменить роль</a>
+                    ) : null}
+                    <a className={styles.logout} href="/auth/logout">Выйти из системы</a>
+                </div>
             </section>
         </div>
     );

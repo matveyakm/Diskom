@@ -14,18 +14,22 @@ import (
 )
 
 const (
-	sessionCookieName = "discom_session"
-	stateCookieName   = "discom_state"
+	sessionCookieName     = "discom_session"
+	stateCookieName       = "discom_state"
+	rolePendingCookieName = "discom_role_pending"
 )
 
 type User struct {
-	ID         string `json:"id"`
-	VKID       string `json:"vk_id,omitempty"`
-	Name       string `json:"name"`
-	Email      string `json:"email,omitempty"`
-	Avatar     string `json:"avatar,omitempty"`
-	EmployeeID int64  `json:"employee_id,omitempty"`
-	Job        string `json:"job,omitempty"`
+	ID            string `json:"id"`
+	VKID          string `json:"vk_id,omitempty"`
+	Name          string `json:"name"`
+	Email         string `json:"email,omitempty"`
+	Avatar        string `json:"avatar,omitempty"`
+	EmployeeID    int64  `json:"employee_id,omitempty"`
+	Job           string `json:"job,omitempty"`
+	RoleGroupID   int64  `json:"role_group_id,omitempty"`
+	RoleID        int64  `json:"role_id,omitempty"`
+	RoleGroupName string `json:"role_group_name,omitempty"`
 }
 
 type session struct {
@@ -36,6 +40,12 @@ type session struct {
 type stateData struct {
 	State     string `json:"state"`
 	Verifier  string `json:"verifier"`
+	Redirect  string `json:"rd"`
+	ExpiresAt int64  `json:"exp"`
+}
+
+type rolePending struct {
+	User      User   `json:"user"`
 	Redirect  string `json:"rd"`
 	ExpiresAt int64  `json:"exp"`
 }
@@ -151,6 +161,54 @@ func (a *App) currentState(r *http.Request) (*stateData, bool) {
 func (a *App) clearState(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     stateCookieName,
+		Value:    "",
+		Path:     "/",
+		Domain:   a.cfg.CookieDomain,
+		HttpOnly: true,
+		Secure:   a.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+		Expires:  time.Unix(0, 0),
+	})
+}
+
+func (a *App) setRolePending(w http.ResponseWriter, pending rolePending) error {
+	value, err := a.sign(pending)
+	if err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     rolePendingCookieName,
+		Value:    value,
+		Path:     "/",
+		Domain:   a.cfg.CookieDomain,
+		HttpOnly: true,
+		Secure:   a.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		Expires:  time.Unix(pending.ExpiresAt, 0),
+		MaxAge:   int(a.cfg.StateTTL.Seconds()),
+	})
+	return nil
+}
+
+func (a *App) currentRolePending(r *http.Request) (*rolePending, bool) {
+	cookie, err := r.Cookie(rolePendingCookieName)
+	if err != nil || cookie.Value == "" {
+		return nil, false
+	}
+	var p rolePending
+	if err := a.unsign(cookie.Value, &p); err != nil {
+		return nil, false
+	}
+	if p.ExpiresAt <= time.Now().Unix() || p.User.ID == "" || p.User.EmployeeID <= 0 {
+		return nil, false
+	}
+	return &p, true
+}
+
+func (a *App) clearRolePending(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     rolePendingCookieName,
 		Value:    "",
 		Path:     "/",
 		Domain:   a.cfg.CookieDomain,

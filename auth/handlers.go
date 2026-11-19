@@ -109,12 +109,18 @@ func (a *App) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if _, pending := a.currentRolePending(r); pending {
+		http.Redirect(w, r, "/auth/select-role", http.StatusFound)
+		return
+	}
+
 	target := "/auth/login?rd=" + url.QueryEscape(sanitizeRedirect(requested))
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	redirect := sanitizeRedirect(r.URL.Query().Get("rd"))
+	a.clearRolePending(w)
 
 	state, err := randomToken(32)
 	if err != nil {
@@ -220,13 +226,7 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.setSession(w, user); err != nil {
-		log.Printf("set session failed: %v", err)
-		a.renderError(w, http.StatusInternalServerError, "Не удалось создать сессию.")
-		return
-	}
-
-	http.Redirect(w, r, sanitizeRedirect(st.Redirect), http.StatusFound)
+	a.completeLogin(w, r, user, st.Redirect)
 }
 
 func (a *App) mockLogin(w http.ResponseWriter, r *http.Request) {
@@ -256,17 +256,13 @@ func (a *App) mockLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.setSession(w, user); err != nil {
-		log.Printf("set session failed: %v", err)
-		a.renderError(w, http.StatusInternalServerError, "Не удалось создать сессию.")
-		return
-	}
-	http.Redirect(w, r, sanitizeRedirect(st.Redirect), http.StatusFound)
+	a.completeLogin(w, r, user, st.Redirect)
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	a.clearSession(w)
 	a.clearState(w)
+	a.clearRolePending(w)
 	http.Redirect(w, r, "/auth/logged-out", http.StatusFound)
 }
 
@@ -360,12 +356,17 @@ func setAuthHeaders(w http.ResponseWriter, u User) {
 	h := w.Header()
 	h.Set("X-Forwarded-User", headerValue(u.ID))
 	h.Set("X-Forwarded-Email", headerValue(u.Email))
-	if vkID := headerValue(u.VKID); vkID != "" {
-		h.Set("X-Forwarded-Vk-Id", vkID)
+	h.Set("X-Forwarded-Vk-Id", headerValue(u.VKID))
+	h.Set("X-Forwarded-Employee-Id", positiveID(u.EmployeeID))
+	h.Set("X-Forwarded-Role-Group-Id", positiveID(u.RoleGroupID))
+	h.Set("X-Forwarded-Role-Id", positiveID(u.RoleID))
+}
+
+func positiveID(id int64) string {
+	if id <= 0 {
+		return ""
 	}
-	if u.EmployeeID > 0 {
-		h.Set("X-Forwarded-Employee-Id", fmt.Sprint(u.EmployeeID))
-	}
+	return fmt.Sprint(id)
 }
 
 func headerValue(s string) string {
