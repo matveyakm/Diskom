@@ -8,12 +8,7 @@ import (
 
 func main() {
 	cfg := loadConfig()
-	app := &App{
-		cfg: cfg,
-		client: &http.Client{
-			Timeout: 20 * time.Second,
-		},
-	}
+	app := newApp(cfg)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth/verify", app.verify)
