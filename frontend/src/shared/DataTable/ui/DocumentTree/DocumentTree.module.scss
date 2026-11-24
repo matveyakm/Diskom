@@ -82,43 +82,8 @@
     padding: 0;
 }
 
-.children {
-    list-style: none;
-    margin: 0;
-    padding: 0 0 0 20px;
-}
-
 .nodeItem {
     list-style: none;
-}
-
-/* CSS-дерево: вертикальная линия на колонке родителя и отвод к узлу. */
-.children > .nodeItem {
-    position: relative;
-}
-
-.children > .nodeItem::before {
-    content: "";
-    position: absolute;
-    left: -10px;
-    top: 0;
-    bottom: 0;
-    border-left: 1px solid var(--border-default);
-}
-
-/* У последнего ребёнка линия заканчивается на горизонтальном отводе. */
-.children > .nodeItem:last-child::before {
-    height: 17px;
-    bottom: auto;
-}
-
-.children > .nodeItem::after {
-    content: "";
-    position: absolute;
-    left: -10px;
-    top: 17px;
-    width: 10px;
-    border-top: 1px solid var(--border-default);
 }
 
 .node {
@@ -213,9 +178,32 @@
 }
 
 .error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     padding: 16px;
     border-radius: 8px;
     background: color-mix(in oklab, #ef4444 12%, transparent);
     color: #ef4444;
     font-size: 0.875rem;
+}
+
+.retry {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    white-space: nowrap;
+    min-width: 120px;
+    text-align: right;
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
 }

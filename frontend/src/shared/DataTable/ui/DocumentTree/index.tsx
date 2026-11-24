@@ -1,4 +1,4 @@
-import {useEffect, useRef, type ReactNode} from "react";
+import {useEffect, useMemo, useRef} from "react";
 import {useEscapeKey} from "@/shared/hooks/useEscapeKey";
 import type {MenuItem} from "@/shared/api/fetchMenuData/types";
 import {formatDateForDisplay} from "@/shared/DataTable/dateUtils";
@@ -17,10 +17,22 @@ type Props = {
 const nodeTitle = (node: TreeNode): string =>
     node.meta?.item_title || node.meta?.name || node.endpoint;
 
+const INDENT_PX = 20;
+
+// Плоский список: глубина задаётся отступом, а не вложенными <ul>.
+// Так на длинных цепочках не растёт DOM, а порядок обхода остаётся
+// прежним (DFS, дети после родителя).
+type FlatRow = {
+    rowKey: string;
+    node: TreeNode;
+    depth: number;
+    cycle: boolean;
+};
+
 const DocumentTreeModal = ({root, menuData, onClose, onOpenDocument}: Props) => {
     useEscapeKey(onClose);
 
-    const {nodes, rootKey, currentKey, loading, error} = useDocumentTree({
+    const {nodes, rootKey, currentKey, loading, error, reload} = useDocumentTree({
         open: true,
         root,
         menuData,
@@ -35,80 +47,34 @@ const DocumentTreeModal = ({root, menuData, onClose, onOpenDocument}: Props) => 
         currentRef.current?.scrollIntoView({block: "center", behavior: "smooth"});
     }, [loading, currentKey]);
 
-    const renderNode = (key: string, path: Set<string>): ReactNode => {
-        const node = nodes[key];
-        if (!node) return null;
+    const rows = useMemo(() => {
+        const result: FlatRow[] = [];
+        if (!rootKey) return result;
 
-        if (path.has(key)) {
-            return (
-                <li key={`cycle-${key}`} className={styles.nodeItem}>
-                    <div className={styles.node}>
-                        <span className={styles.missing}>цикл: {node.endpoint} #{node.id}</span>
-                    </div>
-                </li>
-            );
-        }
+        const path = new Set<string>();
+        let seq = 0;
 
-        const nextPath = new Set(path);
-        nextPath.add(key);
+        const walk = (key: string, depth: number) => {
+            const node = nodes[key];
+            if (!node) return;
 
-        const isCurrent = key === currentKey;
-        const hasChildren = node.childKeys.length > 0;
-        const canOpen = !node.missing;
+            const rowKey = `${key}#${seq++}`;
+            if (path.has(key)) {
+                result.push({rowKey, node, depth, cycle: true});
+                return;
+            }
 
-        return (
-            <li key={key} className={styles.nodeItem}>
-                <div
-                    ref={isCurrent ? currentRef : undefined}
-                    className={`${styles.node} ${isCurrent ? styles.current : ""}`}
-                    onDoubleClick={() => {
-                        if (canOpen) onOpenDocument(node.endpoint, node.id);
-                    }}
-                >
-                    <StatusIcon value={node.row?.status}/>
+            result.push({rowKey, node, depth, cycle: false});
+            path.add(key);
+            for (const childKey of node.childKeys) {
+                walk(childKey, depth + 1);
+            }
+            path.delete(key);
+        };
 
-                    <span className={styles.title}>{nodeTitle(node)}</span>
-
-                    {node.row?.dnumber ? (
-                        <span className={styles.number}>{String(node.row.dnumber)}</span>
-                    ) : null}
-
-                    {node.row?.ddate ? (
-                        <span className={styles.date}>{formatDateForDisplay(node.row.ddate)}</span>
-                    ) : null}
-
-                    {node.missing && <span className={styles.missing}>не найдено</span>}
-                    {node.cycle && <span className={styles.missing}>цикл</span>}
-
-                    {canOpen && !isCurrent && (
-                        <button
-                            type="button"
-                            className={styles.openBtn}
-                            onClick={() => onOpenDocument(node.endpoint, node.id)}
-                        >
-                            Открыть
-                        </button>
-                    )}
-                </div>
-
-                {node.missing && (
-                    <div className={styles.warning}>
-                        документ не найден: {node.endpoint} #{node.id}
-                    </div>
-                )}
-
-                {node.error && (
-                    <div className={styles.warning}>{node.error}</div>
-                )}
-
-                {hasChildren && (
-                    <ul className={styles.children}>
-                        {node.childKeys.map(childKey => renderNode(childKey, nextPath))}
-                    </ul>
-                )}
-            </li>
-        );
-    };
+        walk(rootKey, 0);
+        return result;
+    }, [nodes, rootKey]);
 
     return (
         <>
@@ -125,12 +91,91 @@ const DocumentTreeModal = ({root, menuData, onClose, onOpenDocument}: Props) => 
                 </header>
 
                 <div className={styles.body}>
-                    {error && <div className={styles.error}>{error}</div>}
-                    {loading ? (
-                        <div className={styles.state}>Строим дерево…</div>
+                    {error && (
+                        <div className={styles.error}>
+                            <span>{error}</span>
+                            <button type="button" className={styles.retry} onClick={reload}
+                                    disabled={loading}>
+                                {loading ? "Повторяем…" : "Повторить"}
+                            </button>
+                        </div>
+                    )}
+                    {loading && !error && !rootKey ? (
+                        <div className={styles.state}>Загружаем связи…</div>
                     ) : rootKey ? (
                         <ul className={styles.tree}>
-                            {renderNode(rootKey, new Set())}
+                            {rows.map(({rowKey, node, depth, cycle}) => {
+                                if (cycle) {
+                                    return (
+                                        <li
+                                            key={rowKey}
+                                            className={styles.nodeItem}
+                                            style={{paddingLeft: depth * INDENT_PX}}
+                                        >
+                                            <div className={styles.node}>
+                                                <span className={styles.missing}>
+                                                    цикл: {node.endpoint} #{node.id}
+                                                </span>
+                                            </div>
+                                        </li>
+                                    );
+                                }
+
+                                const isCurrent = node.key === currentKey;
+                                const canOpen = !node.missing && !node.error;
+
+                                return (
+                                    <li
+                                        key={rowKey}
+                                        className={styles.nodeItem}
+                                        style={{paddingLeft: depth * INDENT_PX}}
+                                    >
+                                        <div
+                                            ref={isCurrent ? currentRef : undefined}
+                                            className={`${styles.node} ${isCurrent ? styles.current : ""}`}
+                                            onDoubleClick={() => {
+                                                if (canOpen) onOpenDocument(node.endpoint, node.id);
+                                            }}
+                                        >
+                                            <StatusIcon value={node.row?.status}/>
+
+                                            <span className={styles.title}>{nodeTitle(node)}</span>
+
+                                            {node.row?.dnumber ? (
+                                                <span className={styles.number}>{String(node.row.dnumber)}</span>
+                                            ) : null}
+
+                                            {node.row?.ddate ? (
+                                                <span className={styles.date}>{formatDateForDisplay(node.row.ddate)}</span>
+                                            ) : null}
+
+                                            {node.missing && <span className={styles.missing}>не найдено</span>}
+                                            {node.error && <span className={styles.missing}>ошибка загрузки</span>}
+                                            {node.cycle && <span className={styles.missing}>цикл</span>}
+
+                                            {canOpen && !isCurrent && (
+                                                <button
+                                                    type="button"
+                                                    className={styles.openBtn}
+                                                    onClick={() => onOpenDocument(node.endpoint, node.id)}
+                                                >
+                                                    Открыть
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {node.missing && (
+                                            <div className={styles.warning}>
+                                                документ не найден: {node.endpoint} #{node.id}
+                                            </div>
+                                        )}
+
+                                        {node.error && (
+                                            <div className={styles.warning}>{node.error}</div>
+                                        )}
+                                    </li>
+                                );
+                            })}
                         </ul>
                     ) : !error ? (
                         <div className={styles.state}>Нет данных</div>

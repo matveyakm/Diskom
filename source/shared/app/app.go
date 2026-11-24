@@ -99,6 +99,14 @@ func (a *App[T]) CreateRoutes() {
 	// сервис видит полный путь; пайплайны ходят как end_point "<ref>/files").
 	mux.HandleFunc("/api/files", a.Files.HandleRequest)
 	mux.HandleFunc("/api/"+a.Cfg.Server.TableName+"/files", a.Files.HandleRequest)
+	// Внутренний endpoint: link при старте просит сервис переиграть ошибки.
+	if a.Repository.LinkOutboxEnabled {
+		if token := a.Cfg.Server.InternalRetryToken; token != "" {
+			mux.HandleFunc("/internal/outbox/retry", linkoutbox.RetryHandler(a.ORM, token))
+		} else {
+			log.Printf("[linkoutbox] INTERNAL_RETRY_TOKEN is empty: retry endpoint disabled")
+		}
+	}
 	// Фоновая чистка файлов-сирот (лёгкий тикер; планировщика в стенде нет).
 	a.Files.StartFileGC()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {

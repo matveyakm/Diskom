@@ -193,7 +193,7 @@ func (r *CRUDRepository[T]) Create(w http.ResponseWriter, req *http.Request) {
 			parentID, parentEndpoint := carrier.Basis()
 			if parentID > 0 && parentEndpoint != "" {
 				if idc, ok := any(&entity).(linkoutbox.IDCarrier); ok {
-					if err := linkoutbox.Enqueue(tx, parentEndpoint, parentID, r.AppRef, idc.GetID(), 0); err != nil {
+					if err := linkoutbox.Enqueue(tx, parentEndpoint, parentID, r.AppRef, idc.GetID(), "basis", 0); err != nil {
 						tx.Rollback()
 						r.writeError(w, "Failed to enqueue document link: "+err.Error(), http.StatusInternalServerError)
 						return

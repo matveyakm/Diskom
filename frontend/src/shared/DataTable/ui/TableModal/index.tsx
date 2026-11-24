@@ -31,6 +31,9 @@ type DialogState =
     | { type: "alert"; title: string; message: ReactNode }
     | null;
 
+const httpStatusOf = (error: unknown): number | undefined =>
+    (error as {response?: {status?: number}} | null)?.response?.status;
+
 // Превью последствий пайплайна: выводится из конфига (поведение — в данных).
 // Имена сущностей — из кеша menuData (table_title → name → сырой end_point,
 // fail-open, новых запросов нет). Пустой конфиг → пустой список, вызывающий
@@ -95,6 +98,8 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
     const basisViewLabel = basisQuery.data
         ? formatDocumentLabel(basisMeta, basisQuery.data)
         : "";
+    const basisNotFound = basisQuery.isError && httpStatusOf(basisQuery.error) === 404;
+    const basisLoadError = basisQuery.isError && !basisNotFound;
 
     // Группировка для отображения. Вся логика (валидация, сбор payload,
     // дефолты, пайплайны) по-прежнему работает с плоским visibleFields выше —
@@ -321,9 +326,17 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
                         </span>
                         {mode === "create" ? (
                             <span className={styles.basisValue}>{basis?.label}</span>
-                        ) : basisQuery.isLoading ? (
+                        ) : basisQuery.isFetching ? (
                             <span className={styles.basisValue}>загрузка…</span>
-                        ) : basisQuery.isError ? (
+                        ) : basisLoadError ? (
+                            <span className={styles.basisMissing}>
+                                не удалось загрузить: {activeBasis.endpoint} #{activeBasis.id}{" "}
+                                <button type="button" className={styles.basisLink}
+                                        onClick={() => void basisQuery.refetch()}>
+                                    повторить
+                                </button>
+                            </span>
+                        ) : basisNotFound ? (
                             <span className={styles.basisMissing}>
                                 не найдено: {activeBasis.endpoint} #{activeBasis.id}
                             </span>

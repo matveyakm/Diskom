@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {api} from "@/shared/api/AxiosClient";
 import type {MenuItem} from "@/shared/api/fetchMenuData/types";
 
@@ -33,6 +33,7 @@ type Result = {
     currentKey: string | null;
     loading: boolean;
     error: string | null;
+    reload: () => void;
 };
 
 type LinkEdge = {
@@ -73,19 +74,26 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
     const [currentKey, setCurrentKey] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [reloadToken, setReloadToken] = useState(0);
+    const lastRootKey = useRef<string | null>(null);
 
     useEffect(() => {
         if (!open || !root) return;
 
         let cancelled = false;
 
-        (async () => {
-            setLoading(true);
+        const currentKeyValue = keyOf(root.endpoint, root.id);
+        const isNewRoot = lastRootKey.current !== currentKeyValue;
+        lastRootKey.current = currentKeyValue;
+
+        if (isNewRoot) {
             setError(null);
             setNodes({});
             setRootKey(null);
+        }
 
-            const currentKeyValue = keyOf(root.endpoint, root.id);
+        (async () => {
+            setLoading(true);
             setCurrentKey(currentKeyValue);
 
             let component: ComponentResponse;
@@ -139,7 +147,8 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
             }
 
             const details = new Map<string, Record<string, unknown>>();
-            const failedEndpoints: string[] = [];
+            const failedEndpoints = new Set<string>();
+            const failedKeys = new Set<string>();
             await Promise.all([...groups.entries()].map(async ([endpoint, ids]) => {
                 for (let i = 0; i < ids.length; i += 100) {
                     const chunk = ids.slice(i, i + 100);
@@ -161,7 +170,8 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
                     } catch (err) {
                         if (!cancelled) {
                             console.error(`[tree] не удалось загрузить ${endpoint}`, err);
-                            failedEndpoints.push(endpoint);
+                            failedEndpoints.add(endpoint);
+                            for (const id of chunk) failedKeys.add(keyOf(endpoint, id));
                         }
                     }
                 }
@@ -178,6 +188,7 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
                     ? root.row
                     : undefined;
                 const row = details.get(key) ?? baseRow;
+                const loadFailed = !row && failedKeys.has(key);
                 const node: TreeNode = {
                     key,
                     endpoint,
@@ -185,8 +196,9 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
                     row,
                     meta: menuData?.find(item => item.ref === endpoint),
                     childKeys: [],
-                    missing: !row,
+                    missing: !row && !loadFailed,
                     cycle: false,
+                    error: loadFailed ? `не удалось загрузить: ${endpoint} #${id}` : undefined,
                 };
                 nextNodes[key] = node;
                 return node;
@@ -215,9 +227,9 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
                 node.childKeys = sortChildKeys(nextNodes, node.childKeys);
             }
 
-            if (failedEndpoints.length > 0) {
-                setError(`Не удалось загрузить реквизиты: ${[...new Set(failedEndpoints)].join(", ")}`);
-            }
+            setError(failedEndpoints.size > 0
+                ? `Не удалось загрузить реквизиты: ${[...failedEndpoints].join(", ")}. Часть дерева может быть неполной.`
+                : null);
 
             setNodes(nextNodes);
             setRootKey(graphRootKey);
@@ -233,7 +245,14 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
         return () => {
             cancelled = true;
         };
-    }, [open, root, menuData]);
+    }, [open, root, menuData, reloadToken]);
 
-    return {nodes, rootKey, currentKey, loading, error};
+    return {
+        nodes,
+        rootKey,
+        currentKey,
+        loading,
+        error,
+        reload: () => setReloadToken(value => value + 1),
+    };
 };

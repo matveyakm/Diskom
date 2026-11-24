@@ -4,6 +4,11 @@
 Reads documents/reports through the public API, takes (id_basis, endpoint_basis)
 from each row and posts direct edges to /api/document_link/batch.
 
+Only edges whose parent exists in the fetched snapshot are posted. Endpoints that
+failed to load are reported separately: edges into them are not posted because
+their parent's existence cannot be verified. The script exits non-zero if the
+snapshot is incomplete or any edge fails to save.
+
 Idempotent: link service upserts by (child_endpoint, child_id).
 Usage:
     python Dev_tools/backfill_document_links.py
@@ -15,6 +20,7 @@ Optional env:
 import json
 import os
 import ssl
+import sys
 import urllib.error
 import urllib.request
 
@@ -50,19 +56,24 @@ def main():
     for endpoint in endpoints:
         try:
             page = 1
-            while page <= 100:
+            while True:
                 response = call("GET", f"/api/{endpoint}?limit=100&page={page}")
                 data = response.get("data") or []
                 for row in data:
                     rows.append((endpoint, row))
-                if not (response.get("pagination") or {}).get("has_next"):
+                pagination = response.get("pagination") or {}
+                if not pagination.get("has_next"):
                     break
                 page += 1
-        except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError) as exc:
+                if page > 1000:
+                    raise RuntimeError("pagination exceeded 1000 pages")
+        except (urllib.error.HTTPError, urllib.error.URLError,
+                json.JSONDecodeError, RuntimeError) as exc:
             skipped.append((endpoint, str(exc)))
             print(f"skip {endpoint}: {exc}")
 
     by_key = {f"{endpoint}:{row['id']}": (endpoint, row) for endpoint, row in rows}
+    skipped_endpoints = {name for name, _ in skipped}
 
     def parent_key(endpoint, row):
         basis_id = int(row.get("id_basis") or 0)
@@ -85,11 +96,22 @@ def main():
         return value
 
     edges = []
+    orphans = []
+    unverifiable = []
     for endpoint, row in rows:
         parent = parent_key(endpoint, row)
         if not parent:
             continue
+
         parent_endpoint, parent_id = parent.split(":", 1)
+        if parent not in by_key:
+            item = (endpoint, row.get("id"), parent)
+            if parent_endpoint in skipped_endpoints:
+                unverifiable.append(item)
+            else:
+                orphans.append(item)
+            continue
+
         edges.append({
             "parent_endpoint": parent_endpoint,
             "parent_id": int(parent_id),
@@ -103,15 +125,40 @@ def main():
     payload = [{k: v for k, v in edge.items() if k != "_depth"} for edge in edges]
 
     total_saved = 0
+    failed_edges = []
     for i in range(0, len(payload), 500):
-        result = call("POST", "/api/document_link/batch", payload[i:i + 500])
+        chunk = payload[i:i + 500]
+        try:
+            result = call("POST", "/api/document_link/batch", chunk)
+        except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError) as exc:
+            failed_edges.append(f"batch {i // 500 + 1}: {exc}")
+            print(f"batch {i // 500 + 1} failed: {exc}")
+            continue
         total_saved += int(result.get("saved") or 0)
         for failure in result.get("failed") or []:
+            failed_edges.append(failure)
             print(f"failed: {failure}")
 
     print(f"endpoints={len(endpoints)} rows={len(rows)} edges={len(payload)} saved={total_saved}")
+
     if skipped:
-        print("skipped:", ", ".join(name for name, _ in skipped))
+        print("skipped endpoints:", ", ".join(name for name, _ in skipped))
+
+    if orphans:
+        print(f"orphans={len(orphans)}: родитель не найден в выгруженных строках")
+        for child_endpoint, child_id, parent in orphans[:10]:
+            print(f"  {child_endpoint}:{child_id} -> {parent}")
+
+    if unverifiable:
+        print(f"unverifiable={len(unverifiable)}: эндпоинт родителя был пропущен при выгрузке")
+        for child_endpoint, child_id, parent in unverifiable[:10]:
+            print(f"  {child_endpoint}:{child_id} -> {parent}")
+
+    if failed_edges:
+        print(f"failed={len(failed_edges)}")
+
+    if skipped or orphans or unverifiable or failed_edges:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ import {parseActionConfig} from "@/shared/api/actionPipeline";
 import type {FormBlock, FormField} from "@/entities/document/types";
 import type {MenuItem} from "@/shared/api/fetchMenuData/types";
 import {parseFormBlocks, parseFormFields} from "@/shared/api/fetchMenuData/utils";
+import {isDocumentEntity, isTreeEntity} from "@/shared/api/fetchMenuData/systemGroups";
 import {api} from "@/shared/api/AxiosClient";
 
 type ForeignModal = {
@@ -33,9 +34,6 @@ type ForeignModal = {
     mode: "create" | "edit";
     basis?: BasisLink;
 };
-
-const isTreeEntity = (meta?: MenuItem): boolean =>
-    !!meta && !meta.is_group && (meta.id_group === 2 || meta.id_group === 3);
 
 const rowAllowsTree = (row: TableRow | null | undefined): boolean =>
     Number((row as unknown as Record<string, unknown> | null)?.status) !== 0;
@@ -86,9 +84,7 @@ const DataTable = <T extends TableRow = TableRow>({
     const relatedTargets = useMemo(() => getRelatedTargets(menuData), [menuData]);
     const canTreeType = isTreeEntity(tableMeta);
     const canCreateRelated =
-        !!tableMeta &&
-        !tableMeta.is_group &&
-        tableMeta.id_group === 2 &&
+        isDocumentEntity(tableMeta) &&
         relatedTargets.length > 0;
 
     const wrapperRef = useRef<HTMLDivElement>(null);

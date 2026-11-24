@@ -20,6 +20,7 @@ from entity_scaffolder import (
     generate_system_object_insert,
     append_insert_to_db_sh,
     update_all_dockerfiles,
+    add_to_pre_compose,
     get_services_grouped,
     get_db_user_from_ref,
     get_ms_name_from_ref,
@@ -203,7 +204,7 @@ def add_entity():
             (ms_dir / "go.mod").write_text(generate_go_mod(ms_name))
             (ms_dir / "main.go").write_text(generate_main_go(ms_name))
             (ms_dir / "parameters.env").write_text(
-                generate_parameters_env(ref, db_host, db_user, ref)
+                generate_parameters_env(ref, db_host, db_user, ref, category)
             )
             (model_dir / "model.go").write_text(generate_model_go(all_fields, ref))
             (dbshell_dir / "db.sh").write_text(generate_db_sh(ref, all_fields, category, db_user))
@@ -221,6 +222,7 @@ def add_entity():
 
             comp_ok, comp_msg = add_microservice_to_compose(ref, category)
             gow_ok, gow_msg = add_to_go_work(ref, category)
+            pre_ok, pre_msg = add_to_pre_compose(ref, category)
 
             # Generate INSERT for system_object_directory and write to per-entity file
             insert_sql = generate_system_object_insert(
@@ -235,7 +237,7 @@ def add_entity():
 
             df_msg = f"Dockerfiles updated: {len(updated_dfs)}" if updated_dfs else ""
             flash(
-                f"Entity '{ref}' created: {comp_msg}; {gow_msg}; {seed_msg}; {df_msg}",
+                f"Entity '{ref}' created: {comp_msg}; {gow_msg}; {pre_msg}; {seed_msg}; {df_msg}",
                 "success",
             )
             return redirect(url_for("index"))
@@ -272,7 +274,7 @@ def entity_detail(ref):
         preview["main_go"] = generate_main_go(ms_name)
         preview["go_mod"] = generate_go_mod(ms_name)
         preview["parameters_env"] = generate_parameters_env(
-            ref, ms.get("db_host", ""), ms.get("db_user", ""), ms.get("table_name", ref)
+            ref, ms.get("db_host", ""), ms.get("db_user", ""), ms.get("table_name", ref), category
         )
         preview["model_go"] = generate_model_go(all_fields, ref)
         preview["db_sh"] = generate_db_sh(
@@ -345,7 +347,7 @@ def preview_files():
     return jsonify({
         "main_go": generate_main_go(ms_name),
         "go_mod": generate_go_mod(ms_name),
-        "parameters_env": generate_parameters_env(ref, db_host, db_user, ref),
+        "parameters_env": generate_parameters_env(ref, db_host, db_user, ref, category),
         "model_go": generate_model_go(all_fields, ref),
         "db_sh": generate_db_sh(ref, all_fields, category, db_user),
         "dockerfile": generate_dockerfile(category, ms_name, all_services),

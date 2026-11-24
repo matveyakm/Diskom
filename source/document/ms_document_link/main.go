@@ -4,15 +4,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"ms_document_link/model"
 	"shared/config"
+	"shared/sys"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -51,17 +54,22 @@ func main() {
 	if err != nil {
 		log.Fatalf("db connect: %v", err)
 	}
-	if err := db.AutoMigrate(&model.Link{}); err != nil {
-		log.Fatalf("automigrate: %v", err)
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("db pool: %v", err)
 	}
-	if err := ensureIndexes(db); err != nil {
-		log.Fatalf("indexes: %v", err)
-	}
+	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetMaxOpenConns(100)
+	sqlDB.SetConnMaxLifetime(time.Hour)
 
 	a := &api{db: db}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("Service is running"))
+	})
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"healthy"}`))
 	})
 	mux.HandleFunc("/api/document_link", a.handleLink)
 	mux.HandleFunc("/api/document_link/", a.handleLink)
@@ -72,22 +80,168 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("document_link listening on :%d", cfg.Server.Port)
-	log.Fatal(server.ListenAndServe())
+	go func() {
+		// Даём серверу и сервисам подняться, затем просим переиграть ошибки.
+		time.Sleep(5 * time.Second)
+		retryAllServices(cfg)
+	}()
+	sys.CreateSysHandlers(server)
 }
 
-func ensureIndexes(db *gorm.DB) error {
-	stmts := []string{
-		`CREATE UNIQUE INDEX IF NOT EXISTS ux_document_link_child
-		   ON document_link (child_endpoint, child_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_document_link_parent
-		   ON document_link (parent_endpoint, parent_id)`,
+type menuItem struct {
+	Ref     string `json:"ref"`
+	IsGroup bool   `json:"is_group"`
+	IDGroup int    `json:"id_group"`
+	Status  int    `json:"status"`
+}
+
+type menuPage struct {
+	Data       []menuItem `json:"data"`
+	Pagination struct {
+		HasNext bool `json:"has_next"`
+	} `json:"pagination"`
+}
+
+// retryAllServices — best-effort: просим каждый документный сервис
+// переиграть его failed-события outbox. Не блокирует старт link.
+func retryAllServices(cfg *config.Config) {
+	base := strings.TrimRight(strings.TrimSpace(cfg.Server.SystemObjectURL), "/")
+	template := strings.TrimSpace(cfg.Server.ServiceURLTemplate)
+	token := strings.TrimSpace(cfg.Server.InternalRetryToken)
+	if base == "" || template == "" || token == "" {
+		log.Printf("[link-retry] skipped: SYSTEM_OBJECT_URL/SERVICE_URL_TEMPLATE/INTERNAL_RETRY_TOKEN not set")
+		return
 	}
-	for _, stmt := range stmts {
-		if err := db.Exec(stmt).Error; err != nil {
-			return err
+
+	var refs []string
+	var err error
+	for attempt := 1; attempt <= 3; attempt++ {
+		refs, err = fetchDocumentRefs(base)
+		if err == nil {
+			break
+		}
+		log.Printf("[link-retry] menu attempt %d: %v", attempt, err)
+		time.Sleep(2 * time.Second)
+	}
+	if err != nil {
+		log.Printf("[link-retry] menu unavailable: %v", err)
+		return
+	}
+	if len(refs) == 0 {
+		log.Printf("[link-retry] no document services")
+		return
+	}
+
+	concurrency := cfg.Server.RetryConcurrency
+	if concurrency < 1 {
+		concurrency = 10
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	pending := refs
+
+	// Два прохода: второй — для сервисов, которые ещё не успели подняться.
+	for pass := 1; pass <= 2 && len(pending) > 0; pass++ {
+		if pass > 1 {
+			time.Sleep(10 * time.Second)
+		}
+		sem := make(chan struct{}, concurrency)
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		ok, failed := 0, 0
+		requeued := int64(0)
+		failedRefs := make([]string, 0)
+
+		for _, ref := range pending {
+			ref := ref
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+
+				n, retryErr := retryService(client, template, token, ref)
+				mu.Lock()
+				defer mu.Unlock()
+				if retryErr != nil {
+					log.Printf("[link-retry] %s: %v", ref, retryErr)
+					failed++
+					failedRefs = append(failedRefs, ref)
+					return
+				}
+				ok++
+				requeued += n
+			}()
+		}
+		wg.Wait()
+		log.Printf("[link-retry] pass=%d services=%d ok=%d failed=%d requeued=%d",
+			pass, len(pending), ok, failed, requeued)
+		pending = failedRefs
+	}
+}
+
+func retryService(client *http.Client, template, token, ref string) (int64, error) {
+	svc := strings.TrimRight(strings.ReplaceAll(template, "{ref}", ref), "/")
+	req, err := http.NewRequest(http.MethodPost, svc+"/internal/outbox/retry", nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("X-Internal-Token", token)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		return 0, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	var body struct {
+		Requeued int64 `json:"requeued"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&body); err != nil {
+		return 0, fmt.Errorf("invalid response: %w", err)
+	}
+	return body.Requeued, nil
+}
+
+func fetchDocumentRefs(base string) ([]string, error) {
+	client := &http.Client{Timeout: 5 * time.Second}
+	seen := make(map[string]bool)
+	refs := make([]string, 0)
+	for page := 1; page <= 100; page++ {
+		url := fmt.Sprintf("%s/api/system_object_directory?limit=100&page=%d", base, page)
+		resp, err := client.Get(url)
+		if err != nil {
+			return nil, err
+		}
+		var body menuPage
+		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&body)
+		resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("system_object status %d", resp.StatusCode)
+		}
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+		for _, item := range body.Data {
+			if item.IsGroup || item.Status == 0 || item.Ref == "" || item.Ref == "#" {
+				continue
+			}
+			if item.IDGroup != 2 && item.IDGroup != 3 {
+				continue
+			}
+			if seen[item.Ref] {
+				continue
+			}
+			seen[item.Ref] = true
+			refs = append(refs, item.Ref)
+		}
+		if !body.Pagination.HasNext || len(body.Data) == 0 {
+			break
 		}
 	}
-	return nil
+	return refs, nil
 }
 
 func (a *api) handleLink(w http.ResponseWriter, r *http.Request) {
