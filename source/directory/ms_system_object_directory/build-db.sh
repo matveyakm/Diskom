@@ -38,6 +38,12 @@ collect_inserts() {
     [ -f "$f" ] && echo "$f"
   done
 
+  # System (technical) entities — не пользовательские, сидов обычно нет
+  for dir in "$SOURCE_DIR"/system/ms_*/; do
+    f="$dir/system_description/01_system_object.sql"
+    [ -f "$f" ] && echo "$f"
+  done
+
 }
 
 {

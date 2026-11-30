@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import {api} from "@/shared/api/AxiosClient";
 import type {MenuItem} from "@/shared/api/fetchMenuData/types";
 
@@ -6,6 +6,14 @@ export type TreeRoot = {
     endpoint: string;
     id: number | string;
     row: Record<string, unknown>;
+};
+
+/** Паспорт дерева из link-сервиса: стабильный корень + пользовательское имя. */
+export type TreeInfo = {
+    id: number;
+    root_endpoint: string;
+    root_id: number;
+    name: string;
 };
 
 export type TreeNode = {
@@ -33,7 +41,9 @@ type Result = {
     currentKey: string | null;
     loading: boolean;
     error: string | null;
+    tree: TreeInfo | null;
     reload: () => void;
+    renameTree: (name: string) => Promise<TreeInfo>;
 };
 
 type LinkEdge = {
@@ -46,6 +56,7 @@ type LinkEdge = {
 type ComponentResponse = {
     root?: {endpoint: string; id: number};
     edges?: LinkEdge[] | null;
+    tree?: TreeInfo | null;
 };
 
 const keyOf = (endpoint: string, id: number | string): string => `${endpoint}:${id}`;
@@ -75,6 +86,8 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [reloadToken, setReloadToken] = useState(0);
+    const [tree, setTree] = useState<TreeInfo | null>(null);
+    const [renameRoot, setRenameRoot] = useState<{endpoint: string; id: number | string} | null>(null);
     const lastRootKey = useRef<string | null>(null);
 
     useEffect(() => {
@@ -90,6 +103,8 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
             setError(null);
             setNodes({});
             setRootKey(null);
+            setTree(null);
+            setRenameRoot(null);
         }
 
         (async () => {
@@ -123,14 +138,16 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
             }
 
             const edges = Array.isArray(component.edges) ? component.edges : [];
-            const graphRoot = {endpoint: component.root.endpoint, id: component.root.id};
+            const componentRoot = {endpoint: component.root.endpoint, id: component.root.id};
+            setTree(component.tree ?? null);
+            setRenameRoot(componentRoot);
 
             const specs = new Map<string, {endpoint: string; id: number | string}>();
             const addSpec = (endpoint: string, id: number | string) => {
                 const key = keyOf(endpoint, id);
                 if (!specs.has(key)) specs.set(key, {endpoint, id});
             };
-            addSpec(graphRoot.endpoint, graphRoot.id);
+            addSpec(componentRoot.endpoint, componentRoot.id);
             addSpec(root.endpoint, root.id);
             for (const edge of edges) {
                 addSpec(edge.parent_endpoint, edge.parent_id);
@@ -204,9 +221,9 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
                 return node;
             };
 
-            const graphRootKey = keyOf(graphRoot.endpoint, graphRoot.id);
+            const componentRootKey = keyOf(componentRoot.endpoint, componentRoot.id);
             upsert(root.endpoint, root.id);
-            upsert(graphRoot.endpoint, graphRoot.id);
+            upsert(componentRoot.endpoint, componentRoot.id);
 
             for (const edge of edges) {
                 if (!edge.parent_endpoint || !edge.child_endpoint) continue;
@@ -232,7 +249,7 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
                 : null);
 
             setNodes(nextNodes);
-            setRootKey(graphRootKey);
+            setRootKey(componentRootKey);
             setCurrentKey(currentKeyValue);
             setLoading(false);
         })().catch(err => {
@@ -247,12 +264,27 @@ export const useDocumentTree = ({open, root, menuData}: Args): Result => {
         };
     }, [open, root, menuData, reloadToken]);
 
+    // Имя ставится с любого узла: link-сервис сам поднимается до корня
+    // тем же CTE, поэтому фронту достаточно знать корень компоненты.
+    const renameTree = useCallback(async (name: string): Promise<TreeInfo> => {
+        if (!renameRoot) throw new Error("tree root is unknown");
+        const saved = await api.put<TreeInfo>("/api/document_link/tree", {
+            endpoint: renameRoot.endpoint,
+            id: Number(renameRoot.id),
+            name,
+        }, {timeout: 10000});
+        setTree(saved);
+        return saved;
+    }, [renameRoot]);
+
     return {
         nodes,
         rootKey,
         currentKey,
         loading,
         error,
+        tree,
         reload: () => setReloadToken(value => value + 1),
+        renameTree,
     };
 };

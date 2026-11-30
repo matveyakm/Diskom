@@ -154,7 +154,7 @@ def get_services_grouped():
         services = read_all_microservices()
     except ImportError:
         services = []
-    grouped = {"directory": [], "document": [], "ledger": []}
+    grouped = {"directory": [], "document": [], "ledger": [], "reports": [], "system": []}
     for s in services:
         cat = s["category"]
         if cat in grouped:
@@ -183,7 +183,7 @@ def generate_dockerfile(category, ms_name, all_services=None):
         "# Копируем go.mod и go.sum ОБОИХ проектов",
     ]
 
-    for cat in ("directory", "document", "ledger"):
+    for cat in ("directory", "document", "ledger", "reports", "system"):
         names = all_services.get(cat, [])
         if names:
             if lines and not lines[-1].startswith("#"):
@@ -201,7 +201,7 @@ def generate_dockerfile(category, ms_name, all_services=None):
     lines.append("")
     lines.append("# Копируем исходники")
 
-    for cat in ("directory", "document", "ledger"):
+    for cat in ("directory", "document", "ledger", "reports", "system"):
         names = all_services.get(cat, [])
         if names:
             lines.append("")
@@ -309,7 +309,13 @@ def get_ms_name_from_ref(ref):
 
 
 def get_category_name(category):
-    return {"directory": "справочники", "document": "документы", "ledger": "регистры"}.get(category, category)
+    return {
+        "directory": "справочники",
+        "document": "документы",
+        "ledger": "регистры",
+        "reports": "отчёты",
+        "system": "системные",
+    }.get(category, category)
 
 
 def indent(text, spaces=2):

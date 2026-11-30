@@ -20,6 +20,8 @@ export type TableModalProps<T extends TableRow = TableRow> = {
     /** Открыть дерево связанных документов. */
     onOpenTree?: () => void;
     canOpenTree?: boolean;
+    /** Создан корневой документ (без основания) — можно предложить имя дерева. */
+    onRootCreated?: (row: T) => void;
 };
 
 export type FieldRowProps = {

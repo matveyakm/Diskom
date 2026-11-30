@@ -18,7 +18,7 @@ use (
 	./document/ms_create_organization_document
 	./document/ms_create_regulations_clauses_document
 	./document/ms_dismissal_document
-	./document/ms_document_link
+	./system/ms_system_document_link
 	./document/ms_employee_change_document
 	./document/ms_position_removal_document
 	./document/ms_symbolism_document

@@ -196,7 +196,9 @@ func sanitizeFileName(name string) string {
 		return ""
 	}
 	name = strings.ReplaceAll(name, "\\", "/")
-	base := strings.TrimSpace(filepath.Base(name))
+	// filepath.Base("/") на Windows отдаёт "\" — нормализуем и его,
+	// иначе имя из одних разделителей проскочит проверку ниже.
+	base := strings.ReplaceAll(strings.TrimSpace(filepath.Base(name)), "\\", "/")
 	// Точки-ссылки на каталог — не имена ("." уже ловится вызывающим,
 	// ".." отдавал бы Content-Disposition с именем каталога).
 	if base == "." || base == ".." || base == "/" {
@@ -379,6 +381,7 @@ func (h *FileHandler) content(w http.ResponseWriter, req *http.Request, r *CRUDR
 //   - без валидных id — тихий no-op 200, а не 400: шаг обязан молча
 //     пропускаться, когда файлов нет (поле не заполнено, плейсхолдер
 //     без значения в контексте).
+//
 // Документ-хозяин обязан существовать (иначе — будущий труп для GC).
 func (h *FileHandler) attach(w http.ResponseWriter, req *http.Request, r *CRUDRepository[FileObject]) {
 	var body struct {

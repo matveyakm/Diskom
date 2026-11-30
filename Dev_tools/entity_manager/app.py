@@ -248,7 +248,7 @@ def add_entity():
 
     return render_template(
         "add.html",
-        categories=["directory", "document", "ledger"],
+        categories=["directory", "document", "ledger", "system"],
         base_fields_json=json.dumps(BASE_FIELDS_BY_CATEGORY, ensure_ascii=False),
         group_names=GROUP_NAMES,
         next_ips=get_next_ips(),

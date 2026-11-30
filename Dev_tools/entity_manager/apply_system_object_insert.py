@@ -24,7 +24,7 @@ DB_NAME = "psadmin"
 DB_PORT = "5434"
 TABLE = "system_object_directory"
 REF_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
-CATEGORIES = ("document", "directory", "ledger", "reports")
+CATEGORIES = ("document", "directory", "ledger", "reports", "system")
 
 
 def psql(sql: str, capture: bool = False):

@@ -1,5 +1,5 @@
 // Package linkoutbox — transactional outbox для доставки прямых связей
-// документов в ms_document_link.
+// документов в ms_system_document_link.
 //
 // Строка outbox пишется в той же транзакции, что и документ. Фоновый relay
 // забирает её через UPDATE ... FOR UPDATE SKIP LOCKED (claim/lease), отправляет
@@ -42,7 +42,6 @@ type Event struct {
 	ParentID       int64      `gorm:"column:parent_id;not null" json:"parent_id"`
 	ChildEndpoint  string     `gorm:"column:child_endpoint;not null" json:"child_endpoint"`
 	ChildID        int64      `gorm:"column:child_id;not null" json:"child_id"`
-	LinkType       string     `gorm:"column:link_type;not null;default:basis" json:"link_type"`
 	IdUser         int64      `gorm:"column:id_user" json:"id_user"`
 	Attempts       int        `gorm:"column:attempts;not null;default:0" json:"attempts"`
 	NextAttemptAt  time.Time  `gorm:"column:next_attempt_at;not null" json:"next_attempt_at"`
@@ -101,21 +100,21 @@ func Enqueue(
 	parentID int64,
 	childEndpoint string,
 	childID int64,
-	linkType string,
 	idUser int64,
 ) error {
 	if parentEndpoint == "" || parentID <= 0 || childEndpoint == "" || childID <= 0 {
+		// Неполную четвёрку не сохраняем, но и не молчим: это могло бы
+		// означать потерянную связь. Корневой документ сюда не попадает —
+		// контроллер вообще не вызывает Enqueue без основания.
+		log.Printf("[linkoutbox] enqueue skipped: incomplete link parent=%q/%d child=%q/%d",
+			parentEndpoint, parentID, childEndpoint, childID)
 		return nil
-	}
-	if linkType == "" {
-		linkType = "basis"
 	}
 	event := Event{
 		ParentEndpoint: parentEndpoint,
 		ParentID:       parentID,
 		ChildEndpoint:  childEndpoint,
 		ChildID:        childID,
-		LinkType:       linkType,
 		IdUser:         idUser,
 		Retryable:      true,
 		NextAttemptAt:  time.Now(),
@@ -264,7 +263,7 @@ func claimBatch(db *gorm.DB) ([]Event, error) {
 			FOR UPDATE SKIP LOCKED
 		)
 		RETURNING id, parent_endpoint, parent_id, child_endpoint, child_id,
-		          link_type, id_user, attempts, first_failed_at, retryable
+		          id_user, attempts, first_failed_at, retryable
 	`, claimTTL.Seconds(), batchSize).Scan(&events).Error
 	return events, err
 }
@@ -297,7 +296,6 @@ func sendEvent(client *http.Client, linkURL string, event Event) error {
 		"parent_id":       event.ParentID,
 		"child_endpoint":  event.ChildEndpoint,
 		"child_id":        event.ChildID,
-		"link_type":       event.LinkType,
 		"id_user":         event.IdUser,
 	})
 	if err != nil {
@@ -333,34 +331,51 @@ func deleteEvent(db *gorm.DB, id int64) error {
 	return db.Exec(`DELETE FROM document_link_outbox WHERE id = ?`, id).Error
 }
 
-func markFailed(db *gorm.DB, event Event, sendErr error) error {
-	now := time.Now()
-	updates := map[string]any{
-		"claimed_at": nil,
-		"last_error": truncate(sendErr.Error(), 2000),
-	}
+// failureOutcome — чистое решение о судьбе события после неудачной доставки.
+// Расчёт задержки (backoff с jitter) оставлен в markFailed: он недетерминирован
+// и не нужен для проверки самого решения.
+type failureOutcome struct {
+	Retryable      bool
+	IntoDLQ        bool
+	SetFirstFailed bool
+}
 
+func decideFailure(event Event, sendErr error, now time.Time) failureOutcome {
 	retryable := true
 	var de *deliveryError
 	if errors.As(sendErr, &de) {
 		retryable = de.retryable
 	}
-	updates["retryable"] = retryable
-
-	if !retryable {
-		updates["failed_at"] = now
-		if event.FirstFailedAt == nil {
-			updates["first_failed_at"] = now
-		}
-		return db.Model(&Event{}).Where("id = ?", event.ID).Updates(updates).Error
+	out := failureOutcome{
+		Retryable:      retryable,
+		SetFirstFailed: event.FirstFailedAt == nil,
 	}
+	if !retryable {
+		out.IntoDLQ = true
+		return out
+	}
+	first := event.FirstFailedAt
+	if first == nil {
+		first = &now
+	}
+	if now.Sub(*first) >= retryWindow {
+		out.IntoDLQ = true
+	}
+	return out
+}
 
-	firstFailed := event.FirstFailedAt
-	if firstFailed == nil {
-		firstFailed = &now
+func markFailed(db *gorm.DB, event Event, sendErr error) error {
+	now := time.Now()
+	out := decideFailure(event, sendErr, now)
+	updates := map[string]any{
+		"claimed_at": nil,
+		"last_error": truncate(sendErr.Error(), 2000),
+		"retryable":  out.Retryable,
+	}
+	if out.SetFirstFailed {
 		updates["first_failed_at"] = now
 	}
-	if now.Sub(*firstFailed) >= retryWindow {
+	if out.IntoDLQ {
 		updates["failed_at"] = now
 	} else {
 		updates["next_attempt_at"] = now.Add(backoff(event.Attempts))

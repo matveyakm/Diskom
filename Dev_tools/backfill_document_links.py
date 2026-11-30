@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Backfill direct document links into ms_document_link.
+"""Backfill direct document links into ms_system_document_link.
 
 Reads documents/reports through the public API, takes (id_basis, endpoint_basis)
 from each row and posts direct edges to /api/document_link/batch.

@@ -39,9 +39,109 @@
 
 .heading {
     margin: 0;
+    min-width: 0;
     font-size: 1.125rem;
     font-weight: 600;
     color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.titleRow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.editName {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+
+    &:hover {
+        color: var(--text-primary);
+        background: var(--hover);
+    }
+
+    svg {
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.nameEditor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.nameInput {
+    flex: 1 1 260px;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--border-default);
+    border-radius: 6px;
+    background: var(--background);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.9375rem;
+
+    &:focus {
+        outline: none;
+        border-color: var(--primary);
+    }
+
+    &:disabled {
+        opacity: 0.7;
+    }
+}
+
+.nameSave,
+.nameCancel {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+}
+
+.nameSave {
+    border: 1px solid var(--primary);
+    background: var(--primary);
+    color: var(--primary-text);
+
+    &:hover:not(:disabled) {
+        background: var(--primary-hover);
+    }
+}
+
+.nameCancel {
+    border: 1px solid var(--border-default);
+    background: transparent;
+    color: var(--text-primary);
+}
+
+.nameError {
+    margin-top: 4px;
+    font-size: 0.75rem;
+    color: #ef4444;
 }
 
 .subtitle {
@@ -82,8 +182,44 @@
     padding: 0;
 }
 
+.children {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 20px;
+}
+
 .nodeItem {
     list-style: none;
+}
+
+/* CSS-дерево: вертикальная линия на колонке родителя и отвод к узлу.
+   Вложенные <ul> создают свою колонку — линии наслаиваются. */
+.children > .nodeItem {
+    position: relative;
+}
+
+.children > .nodeItem::before {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--border-default);
+}
+
+/* У последнего ребёнка линия заканчивается на горизонтальном отводе. */
+.children > .nodeItem:last-child::before {
+    height: 17px;
+    bottom: auto;
+}
+
+.children > .nodeItem::after {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 17px;
+    width: 10px;
+    border-top: 1px solid var(--border-default);
 }
 
 .node {

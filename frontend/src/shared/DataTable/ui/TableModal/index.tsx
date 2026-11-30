@@ -65,7 +65,7 @@ const pipelineMessage = (question: string, consequences: string, effects: Pipeli
             </>
         );
 
-const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docName, fields, blocks, mode, tableMeta, onSavedRow, basis, onOpenDocument, onOpenTree, canOpenTree}: TableModalProps<T>) => {
+const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docName, fields, blocks, mode, tableMeta, onSavedRow, basis, onOpenDocument, onOpenTree, canOpenTree, onRootCreated}: TableModalProps<T>) => {
     const queryClient = useQueryClient();
     const [dialog, setDialog] = useState<DialogState>(null);
     const [printOpen, setPrintOpen] = useState(false);
@@ -219,7 +219,14 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
         const body = withBasis(payload);
         if (!body) return;
         saveRow(body, {
-            onSuccess: (saved) => showSavedRow(saved ?? {}),
+            onSuccess: (saved) => {
+                const row = (saved ?? {}) as Record<string, unknown>;
+                // Создание без основания = корень нового дерева: предлагаем имя.
+                if (mode === "create" && !basis) {
+                    onRootCreated?.(row as unknown as T);
+                }
+                showSavedRow(row);
+            },
             onError: () => showAlert("Не удалось сохранить изменения. Проверьте введенные данные."),
         });
     };
@@ -252,7 +259,11 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
         }
         // Проведение ставит status 2 (терминальный шаг всех on_acceptance) —
         // показываем проведённый документ, а не табличку.
-        showSavedRow({...rowForAccept, status: 2} as unknown as Record<string, unknown>);
+        const accepted = {...rowForAccept, status: 2} as unknown as Record<string, unknown>;
+        if (mode === "create" && !basis) {
+            onRootCreated?.(accepted as unknown as T);
+        }
+        showSavedRow(accepted);
     };
 
     const handleCancel = () => {

@@ -18,6 +18,7 @@ import {getRelatedTargets} from "@/shared/DataTable/ui/RelatedCreateModal/utils"
 import {formatDocumentLabel} from "@/shared/DataTable/documentLabel";
 import DocumentTreeModal from "@/shared/DataTable/ui/DocumentTree";
 import type {TreeRoot} from "@/shared/DataTable/ui/DocumentTree/useDocumentTree";
+import TreeNameModal from "@/shared/DataTable/ui/TreeNameModal";
 import {PrintModal} from "@/shared/DataTable/ui/PrintModal";
 import {parseActionConfig} from "@/shared/api/actionPipeline";
 import type {FormBlock, FormField} from "@/entities/document/types";
@@ -79,6 +80,11 @@ const DataTable = <T extends TableRow = TableRow>({
     const [relatedSource, setRelatedSource] = useState<T | null>(null);
     const [foreignModal, setForeignModal] = useState<ForeignModal | null>(null);
     const [treeRoot, setTreeRoot] = useState<TreeRoot | null>(null);
+    const [treeNamePrompt, setTreeNamePrompt] = useState<{
+        endpoint: string;
+        id: number | string;
+        defaultName: string;
+    } | null>(null);
     const [printTarget, setPrintTarget] = useState<{row: TableRow; meta: MenuItem} | null>(null);
 
     const relatedTargets = useMemo(() => getRelatedTargets(menuData), [menuData]);
@@ -114,6 +120,17 @@ const DataTable = <T extends TableRow = TableRow>({
             endpoint: meta.ref,
             id: row.id,
             row: row as unknown as Record<string, unknown>,
+        });
+    };
+
+    // Корневой документ создан — предлагаем имя дерева. Имя необязательно:
+    // при недоступном link-сервисе его можно поставить позже карандашиком.
+    const handleRootCreated = (row: T) => {
+        if (!tableMeta || row?.id == null) return;
+        setTreeNamePrompt({
+            endpoint: tableMeta.ref,
+            id: row.id,
+            defaultName: formatDocumentLabel(tableMeta, row as unknown as Record<string, unknown>),
         });
     };
 
@@ -282,6 +299,7 @@ const DataTable = <T extends TableRow = TableRow>({
                     onOpenDocument={openForeignDocument}
                     onOpenTree={() => openTree(selectedRow, tableMeta)}
                     canOpenTree={canTreeType && rowAllowsTree(selectedRow)}
+                    onRootCreated={canTreeType ? handleRootCreated : undefined}
                 />
             )}
 
@@ -325,6 +343,20 @@ const DataTable = <T extends TableRow = TableRow>({
                     onOpenDocument={(endpoint, id) => {
                         setTreeRoot(null);
                         void openForeignDocument(endpoint, id);
+                    }}
+                />
+            )}
+
+            {treeNamePrompt && (
+                <TreeNameModal
+                    defaultName={treeNamePrompt.defaultName}
+                    onClose={() => setTreeNamePrompt(null)}
+                    onSave={async (name) => {
+                        await api.put("/api/document_link/tree", {
+                            endpoint: treeNamePrompt.endpoint,
+                            id: Number(treeNamePrompt.id),
+                            name,
+                        }, {timeout: 10000});
                     }}
                 />
             )}

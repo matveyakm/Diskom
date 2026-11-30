@@ -1,4 +1,4 @@
-module ms_document_link
+module ms_system_document_link
 
 go 1.26.4
 

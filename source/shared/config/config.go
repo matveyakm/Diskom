@@ -20,7 +20,7 @@ type ServerConfig struct {
 	TableName string
 	// AppRef — endpoint/ref этого сервиса для рёбер document_link.
 	AppRef string
-	// LinkURL — адрес ms_document_link; пусто = outbox/link выключены.
+	// LinkURL — адрес ms_system_document_link; пусто = outbox/link выключены.
 	LinkURL string
 	// InternalRetryToken — токен для POST /internal/outbox/retry.
 	InternalRetryToken string

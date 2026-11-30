@@ -191,9 +191,15 @@ func (r *CRUDRepository[T]) Create(w http.ResponseWriter, req *http.Request) {
 	if r.LinkOutboxEnabled {
 		if carrier, ok := any(&entity).(linkoutbox.BasisCarrier); ok {
 			parentID, parentEndpoint := carrier.Basis()
+			// Пара основания: либо полная, либо отсутствует целиком (корень).
+			if err := validateBasisPair(parentID, parentEndpoint); err != nil {
+				tx.Rollback()
+				r.writeError(w, "Invalid document basis: "+err.Error(), http.StatusBadRequest)
+				return
+			}
 			if parentID > 0 && parentEndpoint != "" {
 				if idc, ok := any(&entity).(linkoutbox.IDCarrier); ok {
-					if err := linkoutbox.Enqueue(tx, parentEndpoint, parentID, r.AppRef, idc.GetID(), "basis", 0); err != nil {
+					if err := linkoutbox.Enqueue(tx, parentEndpoint, parentID, r.AppRef, idc.GetID(), 0); err != nil {
 						tx.Rollback()
 						r.writeError(w, "Failed to enqueue document link: "+err.Error(), http.StatusInternalServerError)
 						return
