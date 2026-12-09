@@ -44,6 +44,37 @@ func TestResolveRef(t *testing.T) {
 	}
 }
 
+func TestExtractRows(t *testing.T) {
+	cases := []struct {
+		name string
+		resp any
+		want int
+	}{
+		{"envelope", map[string]any{"data": []any{map[string]any{"id": float64(1)}, map[string]any{"id": float64(2)}}}, 2},
+		{"bare array", []any{map[string]any{"id": float64(1)}}, 1},
+		{"empty", map[string]any{"data": []any{}}, 0},
+		{"nil", nil, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := len(extractRows(c.resp)); got != c.want {
+				t.Fatalf("got %d rows, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRestoredRows(t *testing.T) {
+	rows := []any{map[string]any{"id": float64(7), "ddate": "2026-12-09"}}
+	got := restoredRows(map[string]any{"deleted": rows})
+	if len(got) != 1 || got[0]["id"] != float64(7) {
+		t.Fatalf("snapshot not restored: %#v", got)
+	}
+	if len(restoredRows(nil)) != 0 || len(restoredRows(map[string]any{})) != 0 {
+		t.Fatal("expected no rows for empty snapshot")
+	}
+}
+
 func TestStepCallerDefaultsTemplate(t *testing.T) {
 	c := newStepCaller(nil)
 	if !strings.Contains(c.template, "{ref}") {

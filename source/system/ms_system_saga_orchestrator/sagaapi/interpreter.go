@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
@@ -302,6 +303,7 @@ type runner struct {
 	ctx       map[string]any
 	snapshots []map[string]any
 	responses []any
+	deleted   [][]map[string]any
 }
 
 func newRunner(api *API, req SagaRequest, sagaID string) *runner {
@@ -313,6 +315,7 @@ func newRunner(api *API, req SagaRequest, sagaID string) *runner {
 		sagaID:    sagaID,
 		snapshots: make([]map[string]any, len(steps)),
 		responses: make([]any, len(steps)),
+		deleted:   make([][]map[string]any, len(steps)),
 	}
 }
 
@@ -349,6 +352,13 @@ func (r *runner) run(ctx context.Context) SagaResult {
 		if step.Method == "post" {
 			retries = 0
 		}
+		// Перед удалением снимаем удаляемые строки: DELETE отдаёт 204 без тела,
+		// а компенсации надо их восстановить. Снимок уезжает в журнал шага.
+		if step.Method == "delete" {
+			if snap, snapErr := r.api.caller.call(ctx, http.MethodGet, step.EndPoint, r.req.DocumentEndpoint, params, nil, 2); snapErr == nil {
+				r.deleted[i] = extractRows(snap)
+			}
+		}
 		requestLog := map[string]any{"body": body, "query": params}
 		resp, err := r.api.caller.call(ctx, strings.ToUpper(step.Method), step.EndPoint, r.req.DocumentEndpoint, params, body, retries)
 		if err != nil {
@@ -374,7 +384,11 @@ func (r *runner) run(ctx context.Context) SagaResult {
 			}
 		}
 		r.ctx = applyDefaults(r.ctx, r.ctx, r.req.Fields)
-		_ = r.api.markStep(r.sagaID, step.stepNo(), stepDone, requestLog, resp, r.snapshots[i])
+		stepResponse := resp
+		if step.Method == "delete" {
+			stepResponse = map[string]any{"deleted": r.deleted[i]}
+		}
+		_ = r.api.markStep(r.sagaID, step.stepNo(), stepDone, requestLog, stepResponse, r.snapshots[i])
 	}
 	_ = r.api.finishSaga(r.sagaID, statusCompleted, "")
 	res, err := r.api.result(r.sagaID, r.ctx)
@@ -399,6 +413,27 @@ func (r *runner) compensateFrom(ctx context.Context, plan []int, cause error) Sa
 				log.Printf("[saga] %s: step %d has no compensate", r.sagaID, step.stepNo())
 				_ = r.api.markStep(r.sagaID, step.stepNo(), stepCompensationFailed, nil, nil, nil)
 			}
+			continue
+		}
+		cand := *step.Compensate
+		if step.Method == "delete" && cand.Method == "post" && cand.Map == nil {
+			rows := r.deleted[i]
+			if len(rows) == 0 {
+				rows = restoredRows(r.responses[i])
+			}
+			restored := true
+			for _, row := range rows {
+				if _, err := r.api.caller.call(ctx, http.MethodPost, cand.EndPoint, r.req.DocumentEndpoint, nil, row, 0); err != nil {
+					restored = false
+					log.Printf("[saga] %s: step %d restore failed: %v", r.sagaID, step.stepNo(), err)
+				}
+			}
+			st := stepCompensated
+			if !restored {
+				st = stepCompensationFailed
+				complete = false
+			}
+			_ = r.api.markStep(r.sagaID, step.stepNo(), st, map[string]any{"restored": rows}, nil, nil)
 			continue
 		}
 		cctx := cloneMap(r.snapshots[i])

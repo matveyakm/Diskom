@@ -136,7 +136,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"headcount_report","filter":"id"}
             }
         ]
     }',
@@ -155,7 +156,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"headcount_report","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -182,7 +184,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"headcount_report","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -207,7 +210,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"headcount_report","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

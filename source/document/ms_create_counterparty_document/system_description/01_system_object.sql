@@ -83,7 +83,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"create_counterparty_document","filter":"id"}
             }
         ]
     }',
@@ -102,7 +103,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"create_counterparty_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -149,7 +151,8 @@
                 ],
                 "FK": [
                     {"id_counterparty": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"counterparty_directory","filter":{"id_basis":"id"}}
             },
             {
                 "Step": 3,
@@ -171,7 +174,8 @@
                     {"middle_accusative":"middle_accusative"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"counterparty_data_ledger","filter":{"id_document":"id"}}
             },
             {
                 "Step": 4,
@@ -181,7 +185,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"create_counterparty_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -200,7 +205,8 @@
             "step": 2,
             "method": "delete",
             "end_point": "counterparty_data_ledger",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"counterparty_data_ledger"}
         },
         {
             "step": 3,
@@ -209,7 +215,8 @@
             "filter": "id_counterparty",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"counterparty_directory","filter":"id_counterparty","map":{"status":"status"}}
         },
         {
             "step": 4,
@@ -219,7 +226,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"create_counterparty_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

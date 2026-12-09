@@ -62,6 +62,35 @@ func resolveRef(endpoint, documentRef, template string) (string, error) {
 	return strings.ReplaceAll(template, "{ref}", ref) + "/api/" + endpoint, nil
 }
 
+// extractRows достаёт все строки из ответа списка ({data: [...]} или [...]).
+func extractRows(resp any) []map[string]any {
+	var raw []any
+	switch v := resp.(type) {
+	case []any:
+		raw = v
+	case map[string]any:
+		if d, ok := v["data"].([]any); ok {
+			raw = d
+		}
+	}
+	out := make([]map[string]any, 0, len(raw))
+	for _, item := range raw {
+		if rec, ok := item.(map[string]any); ok {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+// restoredRows достаёт снимок удалённых строк из журнала шага (для recovery).
+func restoredRows(resp any) []map[string]any {
+	m, ok := resp.(map[string]any)
+	if !ok {
+		return nil
+	}
+	return extractRows(m["deleted"])
+}
+
 // call делает один шаг. POST не ретраится: дубли созданий убираются
 // компенсацией по id_transaction, а не повторной отправкой.
 func (c *stepCaller) call(

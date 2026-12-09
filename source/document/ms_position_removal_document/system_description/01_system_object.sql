@@ -79,7 +79,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"position_removal_document","filter":"id"}
             }
         ]
     }',
@@ -98,7 +99,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"position_removal_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -141,7 +143,8 @@
                 "filter": {"id_document": "id"},
                 "query": {
                     "endpoint": "position_removal_document"
-                }
+                },
+                "compensate": {"method":"post","end_point":"staff_placement_ledger"}
             },
             {
                 "Step": 3,
@@ -159,7 +162,8 @@
                     {"justification":          "justification"},
                     {"prefix":                 "prefix"},
                     {"id_transaction":         "id_transaction"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"staff_placement_ledger","filter":{"id_document":"id"}}
             },
             {
                 "Step": 4,
@@ -169,7 +173,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"position_removal_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -195,7 +200,8 @@
             "filter": "id_document",
             "query": {
                 "endpoint": "position_removal_document"
-            }
+            },
+            "compensate": {"method":"post","end_point":"staff_placement_ledger"}
         },
         {
             "step": 3,
@@ -205,7 +211,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"position_removal_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

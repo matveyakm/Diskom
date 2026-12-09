@@ -78,7 +78,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"create_job_title_document","filter":"id"}
             }
         ]
     }',
@@ -97,7 +98,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"create_job_title_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -151,7 +153,8 @@
                 ],
                 "FK": [
                     {"id_job_title": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"job_title_directory","filter":{"id_basis":"id"}}
             },
             {
                 "Step": 3,
@@ -170,7 +173,8 @@
                     {"name_prepositional": "name_prepositional"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"job_title_data_ledger","filter":{"id_document":"id"}}
             },
             {
                 "Step": 4,
@@ -180,7 +184,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"create_job_title_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -199,7 +204,8 @@
             "step": 2,
             "method": "delete",
             "end_point": "job_title_data_ledger",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"job_title_data_ledger"}
         },
         {
             "step": 3,
@@ -208,7 +214,8 @@
             "filter": "id_job_title",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"job_title_directory","filter":"id_job_title","map":{"status":"status"}}
         },
         {
             "step": 4,
@@ -218,7 +225,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"create_job_title_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

@@ -73,7 +73,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"create_organization_document","filter":"id"}
             }
         ]
     }',
@@ -92,7 +93,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"create_organization_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -198,7 +200,8 @@
             "step": 2,
             "method": "delete",
             "end_point": "organization_data_ledger",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"organization_data_ledger"}
         },
         {
             "step": 3,
@@ -207,7 +210,8 @@
             "filter": "id_organization",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"organization_directory","filter":"id_organization","map":{"status":"status"}}
         },
         {
             "step": 4,
@@ -217,7 +221,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"create_organization_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

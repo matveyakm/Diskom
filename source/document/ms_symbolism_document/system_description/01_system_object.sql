@@ -144,7 +144,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"symbolism_document","filter":"id"}
             },
             {
                 "Step": 2,
@@ -173,7 +174,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"symbolism_document","filter":"id","map":{"status":"status"}}
             },
             {
                 "Step": 2,
@@ -239,7 +241,8 @@
                     {"comment":          "comment"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"symbolism_data_ledger","filter":{"id_document":"id"}}
             },
             {
                 "Step": 3,
@@ -249,7 +252,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"symbolism_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -270,7 +274,8 @@
             "step": 2,
             "method": "delete",
             "end_point": "symbolism_document/files",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"symbolism_document/files"}
         },
         {
             "step": 3,
@@ -278,7 +283,8 @@
             "end_point": "symbolism_data_ledger",
             "map": [
                 {"id_document": "id"}
-            ]
+            ],
+            "compensate": {"method":"post","end_point":"symbolism_data_ledger"}
         },
         {
             "step": 4,
@@ -288,7 +294,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"symbolism_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

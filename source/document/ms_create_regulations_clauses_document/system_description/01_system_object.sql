@@ -73,7 +73,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"create_regulations_clauses_document","filter":"id"}
             }
         ]
     }',
@@ -92,7 +93,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"create_regulations_clauses_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -136,7 +138,8 @@
                 ],
                 "FK": [
                     {"id_regulations_clauses": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"regulations_clauses_directory","filter":{"id_basis":"id"}}
             },
             {
                 "Step": 3,
@@ -150,7 +153,8 @@
                     {"name":                    "name"},
                     {"prefix":                  "prefix"},
                     {"id_transaction":          "id_transaction"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"regulations_clauses_data_ledger","filter":{"id_document":"id"}}
             },
             {
                 "Step": 4,
@@ -160,7 +164,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"create_regulations_clauses_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -179,7 +184,8 @@
             "step": 2,
             "method": "delete",
             "end_point": "regulations_clauses_data_ledger",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"regulations_clauses_data_ledger"}
         },
         {
             "step": 3,
@@ -188,7 +194,8 @@
             "filter": "id_regulations_clauses",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"regulations_clauses_directory","filter":"id_regulations_clauses","map":{"status":"status"}}
         },
         {
             "step": 4,
@@ -198,7 +205,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"create_regulations_clauses_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

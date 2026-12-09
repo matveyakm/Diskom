@@ -85,7 +85,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"employee_change_document","filter":"id"}
             }
         ]
     }',
@@ -104,7 +105,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"employee_change_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -133,7 +135,8 @@
                 "filter": {"id_document": "id"},
                 "query": {
                     "endpoint": "employee_change_document"
-                }
+                },
+                "compensate": {"method":"post","end_point":"employee_data_ledger"}
             },
             {
                 "Step": 3,
@@ -149,7 +152,8 @@
                         ["last_name", " ", "first_name", " ", "middle_name"]
                         }
                     }
-                ]
+                ],
+                "compensate": {"method":"delete","end_point":"employee_data_ledger","filter":{"id_document":"id"}}
             },
             {
                 "Step": 4,
@@ -171,7 +175,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"employee_change_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -198,7 +203,8 @@
             "filter": "id_document",
             "query": {
                 "endpoint": "employee_change_document"
-            }
+            },
+            "compensate": {"method":"post","end_point":"employee_data_ledger"}
         },
         {
             "step": 3,
@@ -208,7 +214,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"employee_change_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',
