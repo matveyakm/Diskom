@@ -136,7 +136,13 @@
                 ],
                 "FK": [
                     {"id_organization": "id"}
-                ]
+                ],
+                "compensate":
+                {
+                    "method": "delete",
+                    "end_point": "organization_directory",
+                    "filter": {"id_basis": "id"}
+                }
             },
             {
                 "Step": 3,
@@ -150,7 +156,13 @@
                     {"name":             "name"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
-                ]
+                ],
+                "compensate":
+                {
+                    "method": "delete",
+                    "end_point": "organization_data_ledger",
+                    "filter": {"id_document": "id"}
+                }
             },
             {
                 "Step": 4,
@@ -160,6 +172,13 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
+                },
+                "compensate":
+                {
+                    "method": "put",
+                    "end_point": "create_organization_document",
+                    "filter": "id",
+                    "map": {"status": 1}
                 }
             }
         ]
