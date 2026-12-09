@@ -17,6 +17,7 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
     status       text NOT NULL,
     payload      jsonb NOT NULL DEFAULT '{}'::jsonb,
     error        text NOT NULL DEFAULT '',
+    claimed_at   timestamptz,
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now()
   );
@@ -32,6 +33,7 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
     method       text NOT NULL,
     request      jsonb NOT NULL DEFAULT '{}'::jsonb,
     response     jsonb NOT NULL DEFAULT '{}'::jsonb,
+    before       jsonb NOT NULL DEFAULT '{}'::jsonb,
     compensate   jsonb,
     status       text NOT NULL,
     attempts     integer NOT NULL DEFAULT 0,

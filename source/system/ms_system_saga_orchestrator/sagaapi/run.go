@@ -55,5 +55,6 @@ func Run() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("saga_orchestrator listening on :%d", cfg.Server.Port)
+	api.StartRecovery()
 	sys.CreateSysHandlers(server)
 }
