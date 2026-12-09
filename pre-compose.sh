@@ -9,6 +9,7 @@ MODULES=(
     "source/document/ms_appointment_document:ms_appointment_document"
     "source/document/ms_dismissal_document:ms_dismissal_document"
     "source/system/ms_system_document_link:ms_system_document_link"
+    "source/system/ms_system_saga_orchestrator:ms_system_saga_orchestrator"
     "source/document/ms_employee_change_document:ms_employee_change_document"
     "source/document/ms_position_removal_document:ms_position_removal_document"
     "source/document/ms_acceptance_document:ms_acceptance_document"

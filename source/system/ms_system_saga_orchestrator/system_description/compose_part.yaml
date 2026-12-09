@@ -1,0 +1,37 @@
+  # Technical Saga orchestrator (not a user-facing entity)
+  postgres_ms_system_saga_orchestrator:
+    image: postgres:latest
+    container_name: postgres_ms_system_saga_orchestrator
+    command: postgres -c listen_addresses=172.25.0.113 -c port=5434
+    restart: always
+    env_file:
+      - ./source/system/ms_system_saga_orchestrator/parameters.env
+    volumes:
+      - postgres_ms_system_saga_orchestrator:/var/lib/postgresql
+      - ./source/system/ms_system_saga_orchestrator/dbshell:/docker-entrypoint-initdb.d/
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -p 5434"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      vnet:
+        ipv4_address: 172.25.0.113
+
+  api_ms_system_saga_orchestrator:
+    build:
+      context: .
+      dockerfile: ./Dockerfiles/ms_system_saga_orchestrator
+    container_name: api_ms_system_saga_orchestrator
+    restart: always
+    env_file:
+      - ./source/system/ms_system_saga_orchestrator/parameters.env
+    networks:
+      vnet:
+        ipv4_address: 172.25.0.114
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api_ms_system_saga_orchestrator.rule=(Host(`discom.spbgu.90.188.89.63.nip.io`) || Host(`discom.spbgu.localhost`)) && PathPrefix(`/api/saga`)"
+      - "traefik.http.services.api_ms_system_saga_orchestrator.loadbalancer.server.port=8443"
+      - "traefik.http.routers.api_ms_system_saga_orchestrator.entrypoints=websecure"
+      - "traefik.http.routers.api_ms_system_saga_orchestrator.tls=true"
