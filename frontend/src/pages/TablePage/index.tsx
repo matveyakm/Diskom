@@ -143,6 +143,7 @@ const TableView = ({docName}: { docName: string | undefined }) => {
                 totalCount={pagination?.total_count ?? 0}
                 onPageChange={(p) => setPage(p + 1)}
                 tableMeta={tableMeta}
+                menuData={menuData}
                 sort={sort}
                 columnFilters={columnFilters}
                 hasActiveFilters={hasActiveFilters}

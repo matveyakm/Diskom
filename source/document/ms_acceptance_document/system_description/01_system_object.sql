@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "id_committee", "label": "Комитет", "hidden": false, "end_point": "organization_directory" },

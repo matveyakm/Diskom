@@ -10,7 +10,7 @@
       - postgres_ms_organization_data_ledger:/var/lib/postgresql
       - ./source/ledger/ms_organization_data_ledger/dbshell:/docker-entrypoint-initdb.d/
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -p 5434"]
       interval: 5s
       timeout: 5s
       retries: 5

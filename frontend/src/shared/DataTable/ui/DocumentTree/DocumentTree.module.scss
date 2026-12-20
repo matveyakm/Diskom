@@ -1,0 +1,345 @@
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: oklch(0 0 0 / 0.4);
+    backdrop-filter: blur(4px);
+    z-index: 2000;
+}
+
+.window {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 720px;
+    max-width: calc(100vw - 32px);
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--background);
+    border: 1px solid var(--border-default);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    z-index: 2001;
+    overflow: hidden;
+}
+
+.header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.titleInfo {
+    min-width: 0;
+}
+
+.heading {
+    margin: 0;
+    min-width: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.titleRow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.editName {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+
+    &:hover {
+        color: var(--text-primary);
+        background: var(--hover);
+    }
+
+    svg {
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.nameEditor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.nameInput {
+    flex: 1 1 260px;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--border-default);
+    border-radius: 6px;
+    background: var(--background);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.9375rem;
+
+    &:focus {
+        outline: none;
+        border-color: var(--primary);
+    }
+
+    &:disabled {
+        opacity: 0.7;
+    }
+}
+
+.nameSave,
+.nameCancel {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+}
+
+.nameSave {
+    border: 1px solid var(--primary);
+    background: var(--primary);
+    color: var(--primary-text);
+
+    &:hover:not(:disabled) {
+        background: var(--primary-hover);
+    }
+}
+
+.nameCancel {
+    border: 1px solid var(--border-default);
+    background: transparent;
+    color: var(--text-primary);
+}
+
+.nameError {
+    margin-top: 4px;
+    font-size: 0.75rem;
+    color: #ef4444;
+}
+
+.subtitle {
+    margin-top: 4px;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.closeX {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 1.125rem;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+
+    &:hover {
+        color: var(--text-primary);
+        background: var(--hover);
+    }
+}
+
+.body {
+    padding: 12px 16px 16px;
+    overflow-y: auto;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+}
+
+.tree {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.children {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 20px;
+}
+
+.nodeItem {
+    list-style: none;
+}
+
+/* CSS-дерево: вертикальная линия на колонке родителя и отвод к узлу.
+   Вложенные <ul> создают свою колонку — линии наслаиваются. */
+.children > .nodeItem {
+    position: relative;
+}
+
+.children > .nodeItem::before {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--border-default);
+}
+
+/* У последнего ребёнка линия заканчивается на горизонтальном отводе. */
+.children > .nodeItem:last-child::before {
+    height: 17px;
+    bottom: auto;
+}
+
+.children > .nodeItem::after {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 17px;
+    width: 10px;
+    border-top: 1px solid var(--border-default);
+}
+
+.node {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 8px;
+    color: var(--text-primary);
+    cursor: default;
+
+    &:hover {
+        background: var(--hover);
+
+        .openBtn {
+            opacity: 1;
+        }
+    }
+}
+
+.current {
+    background: var(--active);
+    box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.title {
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.number {
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    font-family: monospace;
+    white-space: nowrap;
+}
+
+.date {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.missing {
+    font-size: 0.75rem;
+    color: #ef4444;
+    white-space: nowrap;
+}
+
+.loadingText {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.openBtn {
+    margin-left: auto;
+    padding: 2px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+
+    &:hover {
+        color: var(--text-primary);
+        border-color: var(--border-default);
+    }
+}
+
+.warning {
+    padding-left: 34px;
+    padding-top: 2px;
+    padding-bottom: 4px;
+    font-size: 0.75rem;
+    color: #ef4444;
+}
+
+.state {
+    padding: 24px 8px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
+.error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 8px;
+    background: color-mix(in oklab, #ef4444 12%, transparent);
+    color: #ef4444;
+    font-size: 0.875rem;
+}
+
+.retry {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    white-space: nowrap;
+    min-width: 120px;
+    text-align: right;
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+}

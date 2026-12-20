@@ -11,8 +11,37 @@ import TableModal from "@/shared/DataTable/ui/TableModal";
 import ContextMenu from "@/shared/DataTable/ui/ContextMenu";
 import Pagination from "./ui/Pagination";
 import { asElementRef } from "@/shared/utils/refUtils";
-import {DocumentsTableProps, TableRow} from "@/shared/DataTable/types";
+import {BasisLink, DocumentsTableProps, TableRow} from "@/shared/DataTable/types";
 import {FiltersModal} from "@/shared/DataTable/ui/FiltersModal";
+import RelatedCreateModal from "@/shared/DataTable/ui/RelatedCreateModal";
+import {getRelatedTargets} from "@/shared/DataTable/ui/RelatedCreateModal/utils";
+import {formatDocumentLabel} from "@/shared/DataTable/documentLabel";
+import DocumentTreeModal from "@/shared/DataTable/ui/DocumentTree";
+import type {TreeRoot} from "@/shared/DataTable/ui/DocumentTree/useDocumentTree";
+import TreeNameModal from "@/shared/DataTable/ui/TreeNameModal";
+import {PrintModal} from "@/shared/DataTable/ui/PrintModal";
+import {parseActionConfig} from "@/shared/api/actionPipeline";
+import type {FormBlock, FormField} from "@/entities/document/types";
+import type {MenuItem} from "@/shared/api/fetchMenuData/types";
+import {parseFormBlocks, parseFormFields} from "@/shared/api/fetchMenuData/utils";
+import {isDocumentEntity, isTreeEntity} from "@/shared/api/fetchMenuData/systemGroups";
+import {api} from "@/shared/api/AxiosClient";
+
+type ForeignModal = {
+    tableMeta: MenuItem;
+    fields: FormField[];
+    blocks: FormBlock[];
+    row: TableRow | null;
+    mode: "create" | "edit";
+    basis?: BasisLink;
+};
+
+const rowAllowsTree = (row: TableRow | null | undefined): boolean =>
+    Number((row as unknown as Record<string, unknown> | null)?.status) !== 0;
+
+// Печать — там же, где проведение (та же capability, что в карточке).
+const canPrintMeta = (meta?: MenuItem): boolean =>
+    (parseActionConfig(meta?.on_acceptance)?.length ?? 0) > 0;
 
 const DataTable = <T extends TableRow = TableRow>({
                         columns,
@@ -24,6 +53,7 @@ const DataTable = <T extends TableRow = TableRow>({
                         pageCount,
                         onPageChange,
                         tableMeta,
+                        menuData,
                         sort,
                         columnFilters,
                         totalCount,
@@ -46,6 +76,23 @@ const DataTable = <T extends TableRow = TableRow>({
     const {activeRow, selectRow, clearSelection} = useRowSelection<T>();
     const tableName = tableMeta?.table_title;
 
+    const [relatedOpen, setRelatedOpen] = useState(false);
+    const [relatedSource, setRelatedSource] = useState<T | null>(null);
+    const [foreignModal, setForeignModal] = useState<ForeignModal | null>(null);
+    const [treeRoot, setTreeRoot] = useState<TreeRoot | null>(null);
+    const [treeNamePrompt, setTreeNamePrompt] = useState<{
+        endpoint: string;
+        id: number | string;
+        defaultName: string;
+    } | null>(null);
+    const [printTarget, setPrintTarget] = useState<{row: TableRow; meta: MenuItem} | null>(null);
+
+    const relatedTargets = useMemo(() => getRelatedTargets(menuData), [menuData]);
+    const canTreeType = isTreeEntity(tableMeta);
+    const canCreateRelated =
+        isDocumentEntity(tableMeta) &&
+        relatedTargets.length > 0;
+
     const wrapperRef = useRef<HTMLDivElement>(null);
 
     useOnClickOutside(asElementRef(wrapperRef), () => {
@@ -60,6 +107,80 @@ const DataTable = <T extends TableRow = TableRow>({
         }
     };
 
+    const openRelatedCreate = (row: T | null) => {
+        if (!row || !tableMeta || !canCreateRelated) return;
+        if (Number((row as unknown as Record<string, unknown>).status) === 0) return;
+        setRelatedSource(row);
+        setRelatedOpen(true);
+    };
+
+    const openTree = (row: TableRow | null, meta?: MenuItem) => {
+        if (!row || !meta || !isTreeEntity(meta) || !rowAllowsTree(row)) return;
+        setTreeRoot({
+            endpoint: meta.ref,
+            id: row.id,
+            row: row as unknown as Record<string, unknown>,
+        });
+    };
+
+    // Корневой документ создан — предлагаем имя дерева. Имя необязательно:
+    // при недоступном link-сервисе его можно поставить позже карандашиком.
+    const handleRootCreated = (row: T) => {
+        if (!tableMeta || row?.id == null) return;
+        setTreeNamePrompt({
+            endpoint: tableMeta.ref,
+            id: row.id,
+            defaultName: formatDocumentLabel(tableMeta, row as unknown as Record<string, unknown>),
+        });
+    };
+
+    const openPrint = (row: TableRow | null, meta?: MenuItem) => {
+        if (!row || !meta || !canPrintMeta(meta)) return;
+        setPrintTarget({row, meta});
+    };
+
+    const handleSelectRelatedTarget = (target: MenuItem) => {
+        const source = relatedSource;
+        setRelatedOpen(false);
+        setRelatedSource(null);
+        if (!source || !tableMeta) return;
+
+        setForeignModal({
+            tableMeta: target,
+            fields: parseFormFields(target.item_fields),
+            blocks: parseFormBlocks(target.item_fields),
+            row: null,
+            mode: "create",
+            basis: {
+                id: source.id,
+                endpoint: tableMeta.ref,
+                label: formatDocumentLabel(tableMeta, source as unknown as Record<string, unknown>),
+            },
+        });
+    };
+
+    const openForeignDocument = async (endpoint: string, id: number | string) => {
+        const meta = menuData?.find(item => item.ref === endpoint);
+        if (!meta) {
+            console.error(`[related] вид "${endpoint}" не найден в system_object`);
+            return;
+        }
+        try {
+            const row = await api.get<Record<string, unknown>>(`/api/${endpoint}`, {
+                params: {id: String(id)},
+            });
+            setForeignModal({
+                tableMeta: meta,
+                fields: parseFormFields(meta.item_fields),
+                blocks: parseFormBlocks(meta.item_fields),
+                row: row as unknown as TableRow,
+                mode: "edit",
+            });
+        } catch (err) {
+            console.error(`[related] не удалось открыть ${endpoint} #${id}`, err);
+        }
+    };
+
     return (
         <div className={styles.wrapper} ref={wrapperRef}>
             <div className={styles.tableContainer}>
@@ -67,6 +188,12 @@ const DataTable = <T extends TableRow = TableRow>({
                     selectedRow={activeRow}
                     onAdd={openForCreate}
                     onEdit={onEdit}
+                    onCreateRelated={() => openRelatedCreate(activeRow)}
+                    canCreateRelated={canCreateRelated}
+                    onOpenTree={() => openTree(activeRow, tableMeta)}
+                    canOpenTree={canTreeType}
+                    onPrint={() => openPrint(activeRow, tableMeta)}
+                    canPrint={canPrintMeta(tableMeta)}
                     tableName={tableName}
                     totalCount={totalCount}
                     activeFilterCount={activeFilterCount}
@@ -169,6 +296,79 @@ const DataTable = <T extends TableRow = TableRow>({
                     blocks={blocks}
                     mode={mode}
                     tableMeta={tableMeta}
+                    onOpenDocument={openForeignDocument}
+                    onOpenTree={() => openTree(selectedRow, tableMeta)}
+                    canOpenTree={canTreeType && rowAllowsTree(selectedRow)}
+                    onRootCreated={canTreeType ? handleRootCreated : undefined}
+                />
+            )}
+
+            {relatedOpen && relatedSource && (
+                <RelatedCreateModal
+                    sourceMeta={tableMeta}
+                    sourceRow={relatedSource}
+                    targets={relatedTargets}
+                    onSelect={handleSelectRelatedTarget}
+                    onClose={() => {
+                        setRelatedOpen(false);
+                        setRelatedSource(null);
+                    }}
+                />
+            )}
+
+            {foreignModal && (
+                <TableModal
+                    selectedRow={foreignModal.row}
+                    onClose={() => setForeignModal(null)}
+                    onSavedRow={(row) => setForeignModal(prev => prev
+                        ? {...prev, row, mode: "edit", basis: undefined}
+                        : prev)}
+                    docName={foreignModal.tableMeta.ref}
+                    fields={foreignModal.fields}
+                    blocks={foreignModal.blocks}
+                    mode={foreignModal.mode}
+                    tableMeta={foreignModal.tableMeta}
+                    basis={foreignModal.basis}
+                    onOpenDocument={openForeignDocument}
+                    onOpenTree={() => openTree(foreignModal.row, foreignModal.tableMeta)}
+                    canOpenTree={isTreeEntity(foreignModal.tableMeta) && rowAllowsTree(foreignModal.row)}
+                />
+            )}
+
+            {treeRoot && (
+                <DocumentTreeModal
+                    root={treeRoot}
+                    menuData={menuData}
+                    onClose={() => setTreeRoot(null)}
+                    onOpenDocument={(endpoint, id) => {
+                        setTreeRoot(null);
+                        void openForeignDocument(endpoint, id);
+                    }}
+                />
+            )}
+
+            {treeNamePrompt && (
+                <TreeNameModal
+                    defaultName={treeNamePrompt.defaultName}
+                    onClose={() => setTreeNamePrompt(null)}
+                    onSave={async (name) => {
+                        await api.put("/api/document_link/tree", {
+                            endpoint: treeNamePrompt.endpoint,
+                            id: Number(treeNamePrompt.id),
+                            name,
+                        }, {timeout: 10000});
+                    }}
+                />
+            )}
+
+            {printTarget && (
+                <PrintModal
+                    docName={printTarget.meta.ref}
+                    rowId={printTarget.row.id}
+                    docTitle={`${printTarget.meta.item_title || printTarget.meta.name || printTarget.meta.ref} ${
+                        String((printTarget.row as unknown as Record<string, unknown>).dnumber ?? "")
+                    }`.trim()}
+                    onClose={() => setPrintTarget(null)}
                 />
             )}
 
@@ -184,7 +384,19 @@ const DataTable = <T extends TableRow = TableRow>({
                 />
             )}
 
-            {menu.visible && (<ContextMenu menu={menu} onClose={closeMenu} onEdit={onEdit}/>)}
+            {menu.visible && (
+                <ContextMenu
+                    menu={menu}
+                    onClose={closeMenu}
+                    onEdit={onEdit}
+                    onCreateRelated={row => openRelatedCreate(row as T)}
+                    canCreateRelated={canCreateRelated}
+                    onOpenTree={row => openTree(row, tableMeta)}
+                    canOpenTree={canTreeType}
+                    onPrint={row => openPrint(row, tableMeta)}
+                    canPrint={canPrintMeta(tableMeta)}
+                />
+            )}
 
         </div>
     );

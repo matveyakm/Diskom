@@ -6,6 +6,10 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 SOURCE_DIR = PROJECT_ROOT / "source"
 DOCKERFILES_DIR = PROJECT_ROOT / "Dockerfiles"
+PRE_COMPOSE_PATH = PROJECT_ROOT / "pre-compose.sh"
+
+# Общий внутренний токен для POST /internal/outbox/retry.
+INTERNAL_RETRY_TOKEN = os.environ.get("INTERNAL_RETRY_TOKEN", "discom-internal-retry-2026")
 
 
 def generate_main_go(ms_name):
@@ -31,7 +35,15 @@ go 1.26.0
 '''
 
 
-def generate_parameters_env(ref, db_host, db_user, table_name):
+def generate_parameters_env(ref, db_host, db_user, table_name, category="directory"):
+    # Документы участвуют в outbox document_link; адрес — технический сервис связей.
+    link_env = ""
+    if category == "document":
+        link_env = (
+            f"APP_REF={ref}\n"
+            "DOCUMENT_LINK_URL=http://172.25.0.112:8443\n"
+            f"INTERNAL_RETRY_TOKEN={INTERNAL_RETRY_TOKEN}\n"
+        )
     return f'''POSTGRES_PASSWORD=Yy5U%]%6,ep>t:WhfWo
 DB_PASSWORD=Y8W?6F.I46yI
 DB_HOST={db_host}
@@ -40,7 +52,7 @@ DB_NAME=psadmin
 DB_USER={db_user}
 DB_TABLENAME={table_name}
 APP_PORT=8443
-'''
+{link_env}'''
 
 
 def generate_model_go(fields, ref):
@@ -130,7 +142,7 @@ def get_services_grouped():
         services = read_all_microservices()
     except ImportError:
         services = []
-    grouped = {"directory": [], "document": [], "ledger": []}
+    grouped = {"directory": [], "document": [], "ledger": [], "reports": [], "system": []}
     for s in services:
         cat = s["category"]
         if cat in grouped:
@@ -159,7 +171,7 @@ def generate_dockerfile(category, ms_name, all_services=None):
         "# Копируем go.mod и go.sum ОБОИХ проектов",
     ]
 
-    for cat in ("directory", "document", "ledger"):
+    for cat in ("directory", "document", "ledger", "reports", "system"):
         names = all_services.get(cat, [])
         if names:
             if lines and not lines[-1].startswith("#"):
@@ -177,7 +189,7 @@ def generate_dockerfile(category, ms_name, all_services=None):
     lines.append("")
     lines.append("# Копируем исходники")
 
-    for cat in ("directory", "document", "ledger"):
+    for cat in ("directory", "document", "ledger", "reports", "system"):
         names = all_services.get(cat, [])
         if names:
             lines.append("")
@@ -209,11 +221,13 @@ def update_all_dockerfiles(ref, category):
     dockerfiles_dir = PROJECT_ROOT / "Dockerfiles"
     updated = []
     for df_path in sorted(dockerfiles_dir.iterdir()):
-        if not df_path.name.startswith("ms_") or df_path.name == ms_name:
-            continue
         if df_path.is_dir():
             continue
-        content = df_path.read_text()
+        if df_path.name == ms_name:
+            continue
+        if df_path.name != "Dockerfile.work" and not df_path.name.startswith("ms_"):
+            continue
+        content = df_path.read_text(encoding="utf-8")
 
         # Check if already has this service
         if f"/{category}/{ms_name}/" in content:
@@ -230,9 +244,10 @@ def update_all_dockerfiles(ref, category):
         last_go_mod_idx = -1
         last_source_idx = -1
         for i, line in enumerate(lines):
-            if line.startswith(f"COPY ./source/{category}/") and line.endswith("/go.mod"):
+            if line.startswith(f"COPY ./source/{category}/") and "/go.mod " in line:
                 last_go_mod_idx = i
-            if line.startswith(f"COPY ./source/{category}/") and line.endswith("/"):
+            if (line.startswith(f"COPY ./source/{category}/")
+                    and "/go.mod " not in line and line.endswith("/")):
                 last_source_idx = i
 
         changed = False
@@ -245,10 +260,32 @@ def update_all_dockerfiles(ref, category):
             changed = True
 
         if changed:
-            df_path.write_text("\n".join(lines) + "\n")
+            df_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
             updated.append(df_path.name)
 
     return updated
+
+
+def add_to_pre_compose(ref, category):
+    """Add the new module to the MODULES list in pre-compose.sh."""
+    if not PRE_COMPOSE_PATH.exists():
+        return False, "pre-compose.sh not found"
+    with open(PRE_COMPOSE_PATH, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+
+    entry_line = f'    "source/{category}/ms_{ref}:ms_{ref}"'
+    if entry_line in text:
+        return False, f"ms_{ref} already in pre-compose.sh"
+
+    marker_idx = text.rfind('    ""')
+    if marker_idx == -1:
+        return False, "MODULES terminator not found in pre-compose.sh"
+
+    newline = "\r\n" if "\r\n" in text else "\n"
+    text = text[:marker_idx] + entry_line + newline + text[marker_idx:]
+    with open(PRE_COMPOSE_PATH, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    return True, f"Added ms_{ref} to pre-compose.sh"
 
 
 def get_db_user_from_ref(ref):
@@ -260,7 +297,13 @@ def get_ms_name_from_ref(ref):
 
 
 def get_category_name(category):
-    return {"directory": "справочники", "document": "документы", "ledger": "регистры"}.get(category, category)
+    return {
+        "directory": "справочники",
+        "document": "документы",
+        "ledger": "регистры",
+        "reports": "отчёты",
+        "system": "системные",
+    }.get(category, category)
 
 
 def indent(text, spaces=2):

@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"shared/config"
 	restController "shared/controller"
+	"shared/linkoutbox"
 	"shared/sys"
 	"time"
 
@@ -67,11 +69,19 @@ func (a *App[T]) CreateConnection() {
 
 	a.ORM = db
 	a.Repository = restController.NewCRUDRepository[T](a.ORM, a.Cfg.Server.TableName)
+	a.Repository.AppRef = a.Cfg.Server.AppRef
+	a.Repository.LinkOutboxEnabled = a.Cfg.Server.LinkURL != "" && a.Cfg.Server.AppRef != ""
 	// Таблица files — во всех БД одинаково (AutoMigrate покрывает и
 	// существующие volume: initdb-скрипты для них уже не выполнятся).
 	// Отдельного DDL в db.sh нет осознанно: схема одна, владеет shared.
 	if err := restController.EnsureFileTable(a.ORM); err != nil {
 		panic(fmt.Errorf("files table migrate error: %w", err))
+	}
+	if a.Repository.LinkOutboxEnabled {
+		if err := linkoutbox.Ensure(a.ORM); err != nil {
+			panic(fmt.Errorf("link outbox migrate error: %w", err))
+		}
+		go linkoutbox.Run(context.Background(), a.ORM, a.Cfg.Server.LinkURL)
 	}
 	a.Files = restController.NewFileHandler(a.ORM, a.Cfg.Server.TableName)
 }
@@ -89,6 +99,14 @@ func (a *App[T]) CreateRoutes() {
 	// сервис видит полный путь; пайплайны ходят как end_point "<ref>/files").
 	mux.HandleFunc("/api/files", a.Files.HandleRequest)
 	mux.HandleFunc("/api/"+a.Cfg.Server.TableName+"/files", a.Files.HandleRequest)
+	// Внутренний endpoint: link при старте просит сервис переиграть ошибки.
+	if a.Repository.LinkOutboxEnabled {
+		if token := a.Cfg.Server.InternalRetryToken; token != "" {
+			mux.HandleFunc("/internal/outbox/retry", linkoutbox.RetryHandler(a.ORM, token))
+		} else {
+			log.Printf("[linkoutbox] INTERNAL_RETRY_TOKEN is empty: retry endpoint disabled")
+		}
+	}
 	// Фоновая чистка файлов-сирот (лёгкий тикер; планировщика в стенде нет).
 	a.Files.StartFileGC()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {

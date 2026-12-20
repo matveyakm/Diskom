@@ -60,7 +60,7 @@ def add_postgres_service_block(ref, db_ip, category):
       - postgres_{ms_name}:/var/lib/postgresql
       - {source_path}/dbshell:/docker-entrypoint-initdb.d/
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -p 5434"]
       interval: 5s
       timeout: 5s
       retries: 5

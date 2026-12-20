@@ -1,4 +1,4 @@
-import { FormField } from "@/entities/document/types";
+import { FormField, FILE_DETACHED_SUFFIX } from "@/entities/document/types";
 import { TableRow } from "@/shared/DataTable/types";
 import { isDateField } from "./utils";
 

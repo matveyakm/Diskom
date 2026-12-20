@@ -31,6 +31,7 @@ export const useSaveDocument = ({
                 pipelineConfig,
                 visibleFields,
                 tableMeta?.id,
+                docName,
             );
         }
         if (mode === "create") {

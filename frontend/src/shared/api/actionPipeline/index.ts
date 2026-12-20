@@ -143,9 +143,29 @@ const buildBody = (
     return body;
 };
 
+// Пара основания — системные данные, а не поле формы: явный map её не
+// перечисляет и терял бы связь при создании «на основании». Через
+// resolveValue это не сделать: отсутствующий в контексте ключ он считает
+// литералом (конфиги вида {"endpoint_basis": "some_endpoint"}), и обычное
+// создание отправило бы в int64-колонку строку "id_basis". Поэтому пару
+// добавляем в тело только когда она реально есть в контексте.
+const addBasisToBody = (
+    body: Record<string, unknown>,
+    context: Record<string, unknown>,
+): void => {
+    const id = Number(context.id_basis);
+    const endpoint = typeof context.endpoint_basis === "string"
+        ? context.endpoint_basis.trim()
+        : "";
+    if (!Number.isFinite(id) || id <= 0 || endpoint === "") return;
+    body.id_basis = id;
+    body.endpoint_basis = endpoint;
+};
+
 const executeStep = async (
     step: ProcessingStep,
     context: Record<string, unknown>,
+    options?: { injectBasis?: boolean },
 ): Promise<void> => {
     const method = (step.method || "get").toLowerCase();
 
@@ -280,6 +300,11 @@ const executeStep = async (
             console.log(`[actionPipeline] PUT response:`, JSON.stringify(response));
         } else {
             const body = buildBody(step, context);
+            // Пара основания нужна только в POST создания самого документа;
+            // шаги записи в регистры/справочники её не получают.
+            if (method === "post" && options?.injectBasis) {
+                addBasisToBody(body, context);
+            }
             console.log(`[actionPipeline] ${method.toUpperCase()} ${url}${queryString} body:`, JSON.stringify(body));
             if (method === "post") response = await api.post(`${url}${queryString}`, body);
             if (method === "put") response = await api.put(`${url}${queryString}`, body);
@@ -310,6 +335,7 @@ export const processAction = async (
     pipelineConfigStr: string | null | undefined,
     fields: FormField[],
     systemObjectId?: number | null,
+    documentEndpoint?: string,
 ): Promise<Record<string, unknown>> => {
     console.log(`[actionPipeline] ===== ${actionName} =====`);
     console.log(`[actionPipeline] item:`, JSON.stringify(item));
@@ -337,7 +363,13 @@ export const processAction = async (
 
     for (const step of sorted) {
         console.log(`[actionPipeline] Executing step ${step.Step ?? step.step}: ${step.end_point}`);
-        await executeStep(step, context);
+        // Пара основания пробрасывается только в шаг создания своего
+        // документа (end_point совпадает с ref): у регистров таких колонок нет.
+        const injectBasis =
+            actionName === "onSaveNew" &&
+            !!documentEndpoint &&
+            step.end_point === documentEndpoint;
+        await executeStep(step, context, {injectBasis});
         const updated = applyDefaults(context as Record<string, unknown>, fields, context);
         Object.assign(context, updated);
         console.log(`[actionPipeline] Context after step:`, JSON.stringify(context));

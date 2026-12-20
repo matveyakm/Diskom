@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type DBConfig struct {
@@ -17,6 +18,18 @@ type DBConfig struct {
 type ServerConfig struct {
 	Port      int
 	TableName string
+	// AppRef — endpoint/ref этого сервиса для рёбер document_link.
+	AppRef string
+	// LinkURL — адрес ms_system_document_link; пусто = outbox/link выключены.
+	LinkURL string
+	// InternalRetryToken — токен для POST /internal/outbox/retry.
+	InternalRetryToken string
+	// SystemObjectURL — адрес system_object_directory (для fan-out из link).
+	SystemObjectURL string
+	// ServiceURLTemplate — шаблон адреса сервиса, например http://api_ms_{ref}:8443.
+	ServiceURLTemplate string
+	// RetryConcurrency — сколько сервисов дергать параллельно при fan-out.
+	RetryConcurrency int
 }
 
 type Config struct {
@@ -60,6 +73,18 @@ func InitConfig() (*Config, error) {
 	cfg.Server.Port = appPort
 
 	cfg.Server.TableName = getEnv("DB_TABLENAME", false)
+	// Необязательные: без них сервис работает как раньше, без outbox.
+	cfg.Server.AppRef = os.Getenv("APP_REF")
+	cfg.Server.LinkURL = os.Getenv("DOCUMENT_LINK_URL")
+	cfg.Server.InternalRetryToken = strings.TrimSpace(os.Getenv("INTERNAL_RETRY_TOKEN"))
+	cfg.Server.SystemObjectURL = strings.TrimSpace(os.Getenv("SYSTEM_OBJECT_URL"))
+	cfg.Server.ServiceURLTemplate = strings.TrimSpace(os.Getenv("SERVICE_URL_TEMPLATE"))
+	cfg.Server.RetryConcurrency = 10
+	if raw := strings.TrimSpace(os.Getenv("RETRY_CONCURRENCY")); raw != "" {
+		if n, convErr := strconv.Atoi(raw); convErr == nil && n > 0 {
+			cfg.Server.RetryConcurrency = n
+		}
+	}
 
 	return &cfg, nil
 }

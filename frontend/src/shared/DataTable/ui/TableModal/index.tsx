@@ -1,8 +1,11 @@
 import {useMemo, useState} from "react";
 import type {ReactNode} from "react";
-import {useQueryClient} from "@tanstack/react-query";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
 import styles from "./TableModal.module.scss";
 import {TableModalProps} from "./types";
+import type {BasisLink} from "@/shared/DataTable/types";
+import {api} from "@/shared/api/AxiosClient";
+import {formatDocumentLabel} from "@/shared/DataTable/documentLabel";
 import {FormField} from "@/entities/document/types";
 import {resolveBlockRenderer} from "./blocks/blockRegistry";
 import {getRowValue} from "./utils";
@@ -27,6 +30,9 @@ type DialogState =
     | { type: "confirm"; title: string; message: ReactNode; onConfirm: () => void }
     | { type: "alert"; title: string; message: ReactNode }
     | null;
+
+const httpStatusOf = (error: unknown): number | undefined =>
+    (error as {response?: {status?: number}} | null)?.response?.status;
 
 // Превью последствий пайплайна: выводится из конфига (поведение — в данных).
 // Имена сущностей — из кеша menuData (table_title → name → сырой end_point,
@@ -59,12 +65,41 @@ const pipelineMessage = (question: string, consequences: string, effects: Pipeli
             </>
         );
 
-const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docName, fields, blocks, mode, tableMeta, onSavedRow}: TableModalProps<T>) => {
+const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docName, fields, blocks, mode, tableMeta, onSavedRow, basis, onOpenDocument, onOpenTree, canOpenTree, onRootCreated}: TableModalProps<T>) => {
+    const queryClient = useQueryClient();
     const [dialog, setDialog] = useState<DialogState>(null);
     const [printOpen, setPrintOpen] = useState(false);
 
     const visibleFields = fields.filter(f => !f.hidden);
     const itemName = tableMeta?.item_title;
+
+    // Основание: в create — переданная связь, в edit — пара из самой строки.
+    const rowBasisId = Number(getRowValue(selectedRow, "id_basis") ?? 0);
+    const rowBasisEndpoint = String(getRowValue(selectedRow, "endpoint_basis") ?? "").trim();
+    const existingBasis: BasisLink | undefined =
+        mode !== "create" && rowBasisId > 0 && rowBasisEndpoint !== ""
+            ? {id: rowBasisId, endpoint: rowBasisEndpoint, label: ""}
+            : undefined;
+    const activeBasis = mode === "create" ? basis : existingBasis;
+
+    const menuData = queryClient.getQueryData<MenuItem[]>(["menuData"]);
+    const basisMeta = activeBasis && mode !== "create"
+        ? menuData?.find(item => item.ref === activeBasis.endpoint)
+        : undefined;
+
+    const basisQuery = useQuery({
+        queryKey: ["basisDocument", activeBasis?.endpoint ?? "", activeBasis?.id ?? 0],
+        queryFn: () => api.get<Record<string, unknown>>(`/api/${activeBasis!.endpoint}`, {
+            params: {id: String(activeBasis!.id)},
+        }),
+        enabled: mode !== "create" && !!activeBasis,
+        retry: false,
+    });
+    const basisViewLabel = basisQuery.data
+        ? formatDocumentLabel(basisMeta, basisQuery.data)
+        : "";
+    const basisNotFound = basisQuery.isError && httpStatusOf(basisQuery.error) === 404;
+    const basisLoadError = basisQuery.isError && !basisNotFound;
 
     // Группировка для отображения. Вся логика (валидация, сбор payload,
     // дефолты, пайплайны) по-прежнему работает с плоским visibleFields выше —
@@ -169,17 +204,39 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
         }
     };
 
+    // Пара основания добавляется только при создании «на основании».
+    const withBasis = (payload: Record<string, unknown>): Record<string, unknown> | null => {
+        if (mode !== "create" || !basis) return payload;
+        const id = Number(basis.id);
+        if (!Number.isFinite(id) || id <= 0 || !basis.endpoint) {
+            showAlert("Не удалось определить основание документа.");
+            return null;
+        }
+        return {...payload, id_basis: id, endpoint_basis: basis.endpoint};
+    };
+
     const handleSave = (payload: Record<string, unknown>) => {
-        saveRow(payload, {
-            onSuccess: (saved) => showSavedRow(saved ?? {}),
+        const body = withBasis(payload);
+        if (!body) return;
+        saveRow(body, {
+            onSuccess: (saved) => {
+                const row = (saved ?? {}) as Record<string, unknown>;
+                // Создание без основания = корень нового дерева: предлагаем имя.
+                if (mode === "create" && !basis) {
+                    onRootCreated?.(row as unknown as T);
+                }
+                showSavedRow(row);
+            },
             onError: () => showAlert("Не удалось сохранить изменения. Проверьте введенные данные."),
         });
     };
 
     const handleSaveAndAccept = async (payload: Record<string, unknown>) => {
+        const body = withBasis(payload);
+        if (!body) return;
         let saved: Record<string, unknown>;
         try {
-            saved = await saveRowAsync(payload);
+            saved = await saveRowAsync(body);
         } catch {
             showAlert("Не удалось сохранить изменения. Проверьте введенные данные.");
             return;
@@ -202,7 +259,11 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
         }
         // Проведение ставит status 2 (терминальный шаг всех on_acceptance) —
         // показываем проведённый документ, а не табличку.
-        showSavedRow({...rowForAccept, status: 2} as unknown as Record<string, unknown>);
+        const accepted = {...rowForAccept, status: 2} as unknown as Record<string, unknown>;
+        if (mode === "create" && !basis) {
+            onRootCreated?.(accepted as unknown as T);
+        }
+        showSavedRow(accepted);
     };
 
     const handleCancel = () => {
@@ -269,6 +330,38 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
                     </button>
                 </header>
 
+                {activeBasis && (
+                    <div className={styles.basisLine}>
+                        <span className={styles.basisCaption}>
+                            {mode === "create" ? "Создаётся на основании:" : "Основание:"}
+                        </span>
+                        {mode === "create" ? (
+                            <span className={styles.basisValue}>{basis?.label}</span>
+                        ) : basisQuery.isFetching ? (
+                            <span className={styles.basisValue}>загрузка…</span>
+                        ) : basisLoadError ? (
+                            <span className={styles.basisMissing}>
+                                не удалось загрузить: {activeBasis.endpoint} #{activeBasis.id}{" "}
+                                <button type="button" className={styles.basisLink}
+                                        onClick={() => void basisQuery.refetch()}>
+                                    повторить
+                                </button>
+                            </span>
+                        ) : basisNotFound ? (
+                            <span className={styles.basisMissing}>
+                                не найдено: {activeBasis.endpoint} #{activeBasis.id}
+                            </span>
+                        ) : onOpenDocument ? (
+                            <button type="button" className={styles.basisLink}
+                                    onClick={() => onOpenDocument(activeBasis.endpoint, activeBasis.id)}>
+                                {basisViewLabel}
+                            </button>
+                        ) : (
+                            <span className={styles.basisValue}>{basisViewLabel}</span>
+                        )}
+                    </div>
+                )}
+
                 {!isEditing && mode === "edit" && (
                     <div className={styles.toolbar}>
                         {canAccept && (
@@ -289,9 +382,11 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
                                 <div className={styles.icon}><Print/></div> Печать
                             </button>
                         )}
-                        <button type="button" className={styles.actionBtn}>
-                            <div className={styles.icon}><Tree/></div> Дерево
-                        </button>
+                        {canOpenTree && onOpenTree && (
+                            <button type="button" className={styles.actionBtn} onClick={onOpenTree}>
+                                <div className={styles.icon}><Tree/></div> Дерево
+                            </button>
+                        )}
                     </div>
                 )}
 
