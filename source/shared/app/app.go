@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"shared/authz"
 	"shared/config"
 	restController "shared/controller"
 	"shared/linkoutbox"
@@ -22,9 +23,7 @@ type App[T any] struct {
 	Mux        *http.ServeMux
 	Cfg        *config.Config
 	Repository *restController.CRUDRepository[T]
-	// Files — вторая таблица сервиса (файловые приложения сущностей,
-	// см. controller/files.go). Одна на БД, одинаковая везде.
-	Files *restController.FileHandler
+	Authz      *authz.Middleware
 }
 
 func (a *App[T]) CreateConnection() {
@@ -69,6 +68,18 @@ func (a *App[T]) CreateConnection() {
 
 	a.ORM = db
 	a.Repository = restController.NewCRUDRepository[T](a.ORM, a.Cfg.Server.TableName)
+	a.Authz = authz.New(authz.Config{
+		Enabled:                  cfg.Authz.Enabled,
+		TableName:                cfg.Server.TableName,
+		SystemObjectID:           cfg.Authz.SystemObjectID,
+		EmployeeDirectoryURL:     cfg.Authz.EmployeeDirectoryURL,
+		RoleGroupLedgerURL:       cfg.Authz.RoleGroupLedgerURL,
+		RolePrivilegeLedgerURL:   cfg.Authz.RolePrivilegeLedgerURL,
+		SystemObjectDirectoryURL: cfg.Authz.SystemObjectDirectoryURL,
+		CacheTTL:                 cfg.Authz.CacheTTL,
+		RequestTimeout:           cfg.Authz.RequestTimeout,
+		AdminEmployeeIDs:         cfg.Authz.AdminEmployeeIDs,
+	})
 	a.Repository.AppRef = a.Cfg.Server.AppRef
 	a.Repository.LinkOutboxEnabled = a.Cfg.Server.LinkURL != "" && a.Cfg.Server.AppRef != ""
 	// Таблица files — во всех БД одинаково (AutoMigrate покрывает и
@@ -94,6 +105,9 @@ func (a *App[T]) CreateRoutes() {
 		w.Write([]byte("Service is running"))
 	})
 	mux.HandleFunc(basePath, a.Repository.HandleRequest)
+	if a.Authz != nil {
+		handler = a.Authz.Wrap(handler)
+	}
 	// Файлы — на двух путях: /api/files (прямой доступ по IP контейнера)
 	// и /api/<ref>/files (через traefik: PathPrefix префикс НЕ срезает,
 	// сервис видит полный путь; пайплайны ходят как end_point "<ref>/files").

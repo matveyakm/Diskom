@@ -10,7 +10,7 @@
       - postgres_ms_system_object_directory:/var/lib/postgresql
       - ./source/directory/ms_system_object_directory/dbshell:/docker-entrypoint-initdb.d/
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -p 5434"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,3 +35,4 @@
       - "traefik.http.services.api_ms_system_object_directory.loadbalancer.server.port=8443" #
       - "traefik.http.routers.api_ms_system_object_directory.entrypoints=websecure" # Слушаем только 443
       - "traefik.http.routers.api_ms_system_object_directory.tls=true" # Включаем TLS снаружи
+      - "traefik.http.routers.api_ms_system_object_directory.middlewares=forward-auth@file"

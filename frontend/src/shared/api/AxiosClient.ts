@@ -10,6 +10,22 @@ export class ApiClient {
                 "Content-Type": "application/json",
             },
         });
+
+        this.client.interceptors.response.use(
+            response => response,
+            error => {
+                const status = error?.response?.status;
+                const url = String(error?.config?.url ?? "");
+                const onAuthPage = window.location.pathname.startsWith("/auth/");
+
+                if (status === 401 && !url.startsWith("/auth/") && !onAuthPage) {
+                    const redirect = window.location.pathname + window.location.search;
+                    window.location.assign(`/auth/login?rd=${encodeURIComponent(redirect)}`);
+                }
+
+                return Promise.reject(error);
+            },
+        );
     }
 
     async get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
