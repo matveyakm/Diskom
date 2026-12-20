@@ -230,13 +230,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "job_title_data_ledger",
-            "filter": "id_document"
+            "map": [
+                {"id_document": "id"}
+            ]
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "job_title_directory",
-            "filter": "id_job_title",
+            "filter": {"id": "id_job_title"},
+            "map": [
+                {"status": 0}
+            ],
             "fields": {
                 "status": 0
             }

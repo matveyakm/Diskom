@@ -1,9 +1,10 @@
 import { api } from "@/shared/api/AxiosClient";
 import { FormField } from "@/entities/document/types";
 import type { ProcessingStep } from "./effects";
+import { buildDeleteQuery, buildPutQuery, resolveValue } from "./effects";
 
 export type { PipelineEffect, PipelineEffectVerb, ProcessingStep } from "./effects";
-export { describePipelineEffects, formatPipelineEffect } from "./effects";
+export { buildDeleteQuery, buildPutQuery, describePipelineEffects, formatPipelineEffect, resolveFilterEntries, resolveValue } from "./effects";
 
 export interface ActionPipelineConfig {
     action: string;
@@ -64,25 +65,6 @@ export const applyDefaults = (
     return result;
 };
 
-const resolveValue = (source: unknown, context: Record<string, unknown>): unknown => {
-    if (typeof source === "string") {
-        return Object.prototype.hasOwnProperty.call(context, source)
-            ? (context[source] ?? null)
-            : source;
-    }
-    if (source && typeof source === "object" && !Array.isArray(source)) {
-        const rec = source as Record<string, unknown>;
-        if (rec.CONCAT && Array.isArray(rec.CONCAT)) {
-            return rec.CONCAT.map((part: unknown) =>
-                typeof part === "string" && Object.prototype.hasOwnProperty.call(context, part)
-                    ? String(context[part] ?? "")
-                    : String(part ?? ""),
-            ).join("");
-        }
-    }
-    return source;
-};
-
 const checkConditions = (
     conditions: Record<string, unknown>[] | undefined,
     context: Record<string, unknown>,
@@ -140,7 +122,9 @@ const executeStep = async (
     const url = `/api/${step.end_point}`;
     const params: Record<string, string> = {};
 
-    if (step.filter && context[step.filter] !== undefined) {
+    // Legacy same-name query для GET/POST (PUT/DELETE строят свой через
+    // buildPutQuery/buildDeleteQuery). Объектная форма здесь не встречается.
+    if (typeof step.filter === "string" && step.filter && context[step.filter] !== undefined) {
         params[step.filter] = String(context[step.filter]);
     }
 
@@ -168,11 +152,28 @@ const executeStep = async (
                 }
             }
         } else if (method === "delete") {
-            const filterId = step.filter === "id" ? context.id : undefined;
-            const delUrl = filterId != null ? `${url}/${encodeURIComponent(String(filterId))}` : url;
+            // Никакого path-style /<id>: бэкенд его не маршрутизирует
+            // (падало в заглушку "/" с тихим 200). Только query;
+            // пустой query бэкенд отвергнет 400 — и это правильно.
+            const delQuery = buildDeleteQuery(step, context);
+            const delUrl = `${url}${delQuery}`;
             console.log(`[actionPipeline] DELETE ${delUrl}`);
             await api.delete(delUrl);
             console.log(`[actionPipeline] DELETE success`);
+        } else if (method === "put") {
+            // Query — только из filter (map у PUT строит ТЕЛО):
+            // объектная форма переименовывает ключ (?id=<ctx.id_employee>).
+            const putQuery = buildPutQuery(step, context);
+            if (putQuery === "" && step.filter && typeof step.filter === "object") {
+                // FK-чистка без цели (id_employee null у непроведённого):
+                // чистить нечего, идемпотентный пропуск, а не 400.
+                console.log(`[actionPipeline] Step skipped: object filter unresolvable for ${step.end_point}`);
+                return;
+            }
+            const body = buildBody(step, context);
+            console.log(`[actionPipeline] PUT ${url}${putQuery} body:`, JSON.stringify(body));
+            response = await api.put(`${url}${putQuery}`, body);
+            console.log(`[actionPipeline] PUT response:`, JSON.stringify(response));
         } else {
             const body = buildBody(step, context);
             console.log(`[actionPipeline] ${method.toUpperCase()} ${url}${queryString} body:`, JSON.stringify(body));

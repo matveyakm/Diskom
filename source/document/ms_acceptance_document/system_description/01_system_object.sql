@@ -410,13 +410,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "employee_data_ledger",
-            "filter": "id_document"
+            "map": [
+                {"id_document": "id"}
+            ]
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "employee_directory",
-            "filter": "id_employee",
+            "filter": {"id": "id_employee"},
+            "map": [
+                {"status": 0}
+            ],
             "fields": {
                 "status": 0
             }

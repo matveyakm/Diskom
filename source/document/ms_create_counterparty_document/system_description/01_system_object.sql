@@ -250,13 +250,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "counterparty_data_ledger",
-            "filter": "id_document"
+            "map": [
+                {"id_document": "id"}
+            ]
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "counterparty_directory",
-            "filter": "id_counterparty",
+            "filter": {"id": "id_counterparty"},
+            "map": [
+                {"status": 0}
+            ],
             "fields": {
                 "status": 0
             }
