@@ -33,6 +33,22 @@ export const collectFormData = (
     const typedFields: Record<string, unknown> = {};
 
     for (const field of fields) {
+        if (field.type === "file") {
+            // Файловое поле — виртуальное (колонки в строке нет): выборка id
+            // файлов для шага привязки пайплайна. Пусто — [] (шаг — no-op).
+            // Рядом — снятые крестиком (шаг detach; строка не удаляется).
+            const all = formData.getAll(field.field)
+                .map((v) => String(v))
+                .filter((s) => s !== "")
+                .map((s) => coerceSelectValue(s));
+            typedFields[field.field] = all;
+            const off = formData.getAll(`${field.field}${FILE_DETACHED_SUFFIX}`)
+                .map((v) => String(v))
+                .filter((s) => s !== "")
+                .map((s) => coerceSelectValue(s));
+            typedFields[`${field.field}${FILE_DETACHED_SUFFIX}`] = off;
+            continue;
+        }
         const value = formData.get(field.field);
         if (value === null || value === "") {
             typedFields[field.field] = null;

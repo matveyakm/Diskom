@@ -1,7 +1,7 @@
 package main
 
 import (
-	"ms_document/model"
+	"ms_symbolism_data_ledger/model"
 	"shared/app"
 )
 

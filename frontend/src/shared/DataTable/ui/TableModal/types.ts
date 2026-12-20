@@ -10,6 +10,9 @@ export type TableModalProps<T extends TableRow = TableRow> = {
     blocks?: FormBlock[];
     mode: "edit" | "create";
     tableMeta?: MenuItem;
+    /** Куда показать сохранённую/проведённую запись (вместо закрытия).
+     * Родитель обычно переключает модалку в просмотр этой строки. */
+    onSavedRow?: (row: T) => void;
 };
 
 export type FieldRowProps = {
@@ -18,4 +21,8 @@ export type FieldRowProps = {
     isEditing: boolean;
     error?: boolean;
     bare?: boolean;
+    /** ref текущей сущности (docName === ref) для файловых URL /api/<ref>/files */
+    serviceRef?: string;
+    /** id просматриваемой/редактируемой строки — для списка файлов документа */
+    docId?: number | string;
 };

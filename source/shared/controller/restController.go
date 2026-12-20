@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"shared/report"
 	"strconv"
+	"strings"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -99,6 +102,10 @@ type CRUDRepository[T any] struct {
 	db         *gorm.DB
 	tableName  string
 	httpClient *http.Client
+	// ReportSlots — реестр заполнителей слотов печати (shared/report).
+	// nil = обычная печать без сборки; задаёт main.go сервиса при наличии
+	// слотов/if в шаблоне (без регистрации — громкая 500, а не пропуск).
+	ReportSlots map[string]report.SlotFunc
 }
 
 // NewCRUDRepository creates a new repository instance
@@ -130,6 +137,20 @@ func (r *CRUDRepository[T]) HandleRequest(w http.ResponseWriter, req *http.Reque
 
 // Create handles POST requests to create a new record
 func (r *CRUDRepository[T]) Create(w http.ResponseWriter, req *http.Request) {
+	// Печать — на том же роуте (см. print_handler.go): новых роутов не заводим.
+	if format := req.URL.Query().Get("print"); format != "" {
+		r.handlePrintBuild(w, req)
+		return
+	}
+	// Накопление (ACCUMULATE): отдельный путь только когда spec задан и валиден;
+	// без него — старый код ниже без изменений. Кривой spec — громкий 500.
+	if spec, active, err := accumulateActive(); err != nil {
+		r.writeError(w, "Invalid ACCUMULATE configuration", http.StatusInternalServerError)
+		return
+	} else if active {
+		r.createAccumulated(w, req, spec)
+		return
+	}
 	var entity T
 	if err := json.NewDecoder(req.Body).Decode(&entity); err != nil {
 		r.writeError(w, "Invalid request body", http.StatusBadRequest)
@@ -170,6 +191,15 @@ func (r *CRUDRepository[T]) Create(w http.ResponseWriter, req *http.Request) {
 
 // Get handles GET requests with pagination support
 func (r *CRUDRepository[T]) Get(w http.ResponseWriter, req *http.Request) {
+	// Выдача готового файла печати (см. print_handler.go).
+	if req.URL.Query().Get("print") == "file" {
+		r.handlePrintFile(w, req)
+		return
+	}
+	if format := req.URL.Query().Get("print"); format != "" {
+		r.writeError(w, "Invalid print request: building is POST-only, download via ?print=file&token=", http.StatusBadRequest)
+		return
+	}
 	// Check if this is a single record request or paginated list request
 	id := req.URL.Query().Get("id")
 	if id != "" {
@@ -177,8 +207,88 @@ func (r *CRUDRepository[T]) Get(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// Актуальная версия на дату: ?actual=<поле>&at=<дата> — одна строка,
+	// максимальная <поле> среди field <= at (поле задаётся вызывающим;
+	// дефолтная договорённость — ddate; точечная настройка под сущность
+	// не требует схемы: поле — параметр запроса, а не конфига).
+	if req.URL.Query().Get("actual") != "" {
+		r.getActual(w, req)
+		return
+	}
+
 	// Handle paginated list request
 	r.getList(w, req)
+}
+
+// getActual отвечает на вопрос «какая версия актуальна на дату»:
+// новейшая строка, у которой <field> <= <at> (поле не NULL).
+// Соседние exact-фильтры учитываются (напр. id_committee=1 — актуальная
+// символика конкретного комитета). Нет такой — честный 404, а не пусто.
+func (r *CRUDRepository[T]) getActual(w http.ResponseWriter, req *http.Request) {
+	field := strings.TrimSpace(req.URL.Query().Get("actual"))
+	if !reFilterColumn.MatchString(field) {
+		r.writeError(w, "Invalid actual parameter: want a column name", http.StatusBadRequest)
+		return
+	}
+	at, ok := parseActualDate(strings.TrimSpace(req.URL.Query().Get("at")))
+	if !ok {
+		r.writeError(w, "Invalid at parameter: want RFC3339 or YYYY-MM-DD date", http.StatusBadRequest)
+		return
+	}
+	params := req.URL.Query()
+	filtered, err := applyFieldFilters(r.db.Table(r.tableName), stripActualParams(params))
+	if err != nil {
+		r.writeError(w, "Invalid filter parameter: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if empty, ierr := hasEmptyIn(params); ierr != nil {
+		r.writeError(w, "Invalid filter parameter: "+ierr.Error(), http.StatusBadRequest)
+		return
+	} else if empty {
+		r.writeError(w, "Actual version not found", http.StatusNotFound)
+		return
+	}
+	var entity T
+	q := filtered.Where(field+" IS NOT NULL").Where(field+" <= ?", at).Order(field + " DESC").First(&entity)
+	if q.Error != nil {
+		if q.Error == gorm.ErrRecordNotFound {
+			r.writeError(w, "Actual version not found", http.StatusNotFound)
+			return
+		}
+		r.writeError(w, "Failed to find actual version: "+q.Error.Error(), http.StatusInternalServerError)
+		return
+	}
+	r.writeJSONResponse(w, entity, http.StatusOK)
+}
+
+// stripActualParams выкидывает служебные ключи actual/at (и зарезервированные
+// — через общий splitFilterKey), чтобы applyFieldFilters их не тронул.
+func stripActualParams(params map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(params))
+	for k, v := range params {
+		if k == "actual" || k == "at" {
+			continue
+		}
+		if _, ok := splitFilterKey(k); !ok {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// parseActualDate принимает RFC3339 или YYYY-MM-DD (день — как начало суток UTC).
+func parseActualDate(s string) (time.Time, bool) {
+	if s == "" {
+		return time.Time{}, false
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, true
+	}
+	if t, err := time.Parse("2006-01-02", s); err == nil {
+		return t, true
+	}
+	return time.Time{}, false
 }
 
 // getByID retrieves a single record by ID
@@ -345,38 +455,67 @@ func (r *CRUDRepository[T]) getList(w http.ResponseWriter, req *http.Request) {
 
 // Update handles PUT requests to update an existing record
 func (r *CRUDRepository[T]) Update(w http.ResponseWriter, req *http.Request) {
-	bodyBytes, err := io.ReadAll(req.Body)
+	// Тело читаем один раз в байты, дальше две расшифровки: структура
+	// (id-фолбэк и эхо в ответе) и map (какие колонки реально прислали).
+	// Пишем ровно присланные ключи: struct-Update пропускает нулевые
+	// значения, поэтому PUT {status: 0} молча никуда не вёл и отвечал 404.
+	// Присланный null колонку не затирает (мина dnumber цела), id из SET
+	// исключён (это идентичность строки, а не данные).
+	rawBody, err := io.ReadAll(http.MaxBytesReader(w, req.Body, updateMaxBodyBytes))
 	if err != nil {
 		r.writeError(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 	defer req.Body.Close()
-
-	// Struct decode keeps Go types (numbers stay numbers for Postgres);
-	// map decode tracks which keys were actually sent.
 	var entity T
-	if err := json.Unmarshal(bodyBytes, &entity); err != nil {
+	if err := json.Unmarshal(rawBody, &entity); err != nil {
 		r.writeError(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	var rawBody map[string]any
-	if err := json.Unmarshal(bodyBytes, &rawBody); err != nil {
+	var sent map[string]any
+	if err := json.Unmarshal(rawBody, &sent); err != nil {
 		r.writeError(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
-	// Получаем ID из URL или из тела запроса. Из тела — по сырому JSON,
-	// а не через интерфейс модели: модели объявляют GetID на указателе,
-	// и assertion на значении T молча не срабатывал (мимо — 400 даже при
-	// корректном id в теле). Sprintf ровняет числа и строки ("62" и 62).
+	// Накопление: balance руками запрещён (400), пересчёт — после успешной
+	// записи в той же транзакции. Без spec — ничего не меняется.
+	accSpec, accActive, accErr := accumulateActive()
+	if accErr != nil {
+		r.writeError(w, "Invalid ACCUMULATE configuration", http.StatusInternalServerError)
+		return
+	}
+	if accActive {
+		if err := rejectAccumulateBalance(sent, accSpec); err != nil {
+			r.writeError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if !r.accumulateModelOK(accSpec) {
+			r.writeError(w, "Accumulate columns not in model", http.StatusInternalServerError)
+			return
+		}
+	}
+
+	// Получаем ID из URL или из тела запроса
 	id := req.URL.Query().Get("id")
 	if id == "" {
-		idValue, present := rawBody["id"]
-		if !present || idValue == nil {
+		// Пробуем получить ID из структуры
+		idValue := r.getIDFromEntity(entity)
+		if idValue == nil {
 			r.writeError(w, "Missing id parameter", http.StatusBadRequest)
 			return
 		}
 		id = fmt.Sprintf("%v", idValue)
+	}
+
+	// Пишем только известные колонки таблицы: в теле от пайплайнов бывают
+	// служебные ключи контекста (id_system_object и т.п.) — их в SET нельзя
+	// (БД ответит "column does not exist"). Раньше их тихо ронял декодер
+	// в структуру; теперь фильтруем явно по схеме (id и null — мимо).
+	columns := r.updateColumns(sent)
+	if len(columns) == 0 {
+		r.writeError(w, "Nothing to update", http.StatusBadRequest)
+		return
 	}
 
 	// Начинаем транзакцию
@@ -386,9 +525,7 @@ func (r *CRUDRepository[T]) Update(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Пишем ровно присланные ключи (кроме id и null): присланный ноль
-	// (status 0) применяется, присланный null колонку не затирает.
-	result := tx.Table(r.tableName).Where("id = ?", id).Select(updateColumns(rawBody)).Updates(&entity)
+	result := tx.Table(r.tableName).Where("id = ?", id).Select(columns).Updates(&entity)
 	if result.Error != nil {
 		tx.Rollback()
 		r.writeError(w, "Failed to update record: "+result.Error.Error(), http.StatusInternalServerError)
@@ -399,6 +536,14 @@ func (r *CRUDRepository[T]) Update(w http.ResponseWriter, req *http.Request) {
 		tx.Rollback()
 		r.writeError(w, "Record not found", http.StatusNotFound)
 		return
+	}
+
+	if accActive {
+		if err := r.refreshAccumulated(tx, accSpec); err != nil {
+			tx.Rollback()
+			r.writeError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 
 	if err := tx.Commit().Error; err != nil {
@@ -415,43 +560,35 @@ func (r *CRUDRepository[T]) Update(w http.ResponseWriter, req *http.Request) {
 	r.writeJSONResponse(w, updatedEntity, http.StatusOK)
 }
 
-// Delete handles DELETE requests.
-//
-// Two shapes (same filter language as list queries, see filter.go):
-//   - ?id= — historical single delete, kept verbatim (400/404/204).
-//   - field filters (__suffixes, exact) and/or ?ids= — multi delete for
-//     pipeline steps (e.g. ledger rows by ?id_document=). At least one
-//     predicate is required: an unfiltered DELETE is refused with 400
-//     (mass-wipe guard). Zero matched rows is 204, not 404 — pipeline
-//     cleanup must be idempotent (e.g. deleting a never-conducted doc).
-func (r *CRUDRepository[T]) Delete(w http.ResponseWriter, req *http.Request) {
-	params := req.URL.Query()
+// updateMaxBodyBytes — кап тела PUT (файлы идут отдельным endpoint,
+// обычным строкам с запасом хватает).
+const updateMaxBodyBytes int64 = 2 << 20
 
-	if id := params.Get("id"); id != "" {
-		r.deleteByID(w, id)
-		return
+// updateColumns возвращает присланные ключи тела, являющиеся колонками
+// таблицы (кроме id и null). Незнакомые ключи контекста отбрасываются.
+func (r *CRUDRepository[T]) updateColumns(sent map[string]any) []string {
+	var zero T
+	stmt := &gorm.Statement{DB: r.db}
+	if err := stmt.Parse(&zero); err != nil {
+		return nil
 	}
-
-	// Гарда считается до транзакции (чистые функции, без БД).
-	inIDs := false
-	if idsRaw := params.Get("ids"); idsRaw != "" {
-		ids, err := parseIDs(idsRaw)
-		if err != nil {
-			r.writeError(w, "Invalid ids parameter: "+err.Error(), http.StatusBadRequest)
-			return
+	columns := make([]string, 0, len(sent))
+	for col, val := range sent {
+		if col == "id" || val == nil {
+			continue
 		}
-		inIDs = len(ids) > 0
+		if _, ok := stmt.Schema.FieldsByDBName[col]; !ok {
+			if _, ok := stmt.Schema.FieldsByName[col]; !ok {
+				continue
+			}
+		}
+		columns = append(columns, col)
 	}
-	n, err := countPredicates(params)
-	if err != nil {
-		r.writeError(w, "Invalid filter parameter: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	if n == 0 && !inIDs {
-		r.writeError(w, "Refusing unfiltered delete", http.StatusBadRequest)
-		return
-	}
+	return columns
+}
 
+// Delete handles DELETE requests to remove a record
+func (r *CRUDRepository[T]) Delete(w http.ResponseWriter, req *http.Request) {
 	// Используем транзакцию для согласованности
 	tx := r.db.Begin()
 	if tx.Error != nil {
@@ -459,66 +596,116 @@ func (r *CRUDRepository[T]) Delete(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	query := tx.Table(r.tableName)
-	if query, err = applyFieldFilters(query, params); err != nil {
+	// Накопление: пересчёт после успешного удаления в той же транзакции.
+	accSpec, accActive, accErr := accumulateActive()
+	if accErr != nil {
 		tx.Rollback()
-		r.writeError(w, "Invalid filter parameter: "+err.Error(), http.StatusBadRequest)
+		r.writeError(w, "Invalid ACCUMULATE configuration", http.StatusInternalServerError)
 		return
 	}
-	if inIDs {
-		ids, _ := parseIDs(params.Get("ids"))
-		query = query.Where("id IN ?", ids)
+	if accActive && !r.accumulateModelOK(accSpec) {
+		tx.Rollback()
+		r.writeError(w, "Accumulate columns not in model", http.StatusInternalServerError)
+		return
 	}
-	result := query.Delete(nil)
+
+	// Одиночное удаление (?id=): как раньше — 400/404/204.
+	if id := req.URL.Query().Get("id"); id != "" {
+		idInt, err := strconv.Atoi(id)
+		if err != nil {
+			tx.Rollback()
+			r.writeError(w, "Invalid id parameter", http.StatusBadRequest)
+			return
+		}
+		if err := deleteWhere(w, r, tx, "id = ?", idInt, true); err != nil {
+			tx.Rollback()
+			return
+		}
+		if accActive {
+			if err := r.refreshAccumulated(tx, accSpec); err != nil {
+				tx.Rollback()
+				r.writeError(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+		if err := tx.Commit().Error; err != nil {
+			r.writeError(w, "Failed to commit transaction: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	// Фильтрованный multi-DELETE (exact/суффиксы/ids — тот же язык, что
+	// у списков: applyFieldFilters; зарезервированные ключи мимо).
+	// Пустой DELETE — 400, ноль совпадений — 204. Нужен шагам on_delete
+	// пайплайнов (чистка проводок и файлов по id_document).
+	params := req.URL.Query()
+	filtered, ferr := applyFieldFilters(tx.Table(r.tableName), params)
+	if ferr != nil {
+		tx.Rollback()
+		r.writeError(w, "Invalid filter parameter: "+ferr.Error(), http.StatusBadRequest)
+		return
+	}
+	if empty, ierr := hasEmptyIn(params); ierr != nil {
+		tx.Rollback()
+		r.writeError(w, "Invalid filter parameter: "+ierr.Error(), http.StatusBadRequest)
+		return
+	} else if empty {
+		tx.Rollback()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	// Без предикатов удалять нечего — честный 400 вместо сноса таблицы.
+	if !hasDeletePredicate(params) {
+		tx.Rollback()
+		r.writeError(w, "Missing id parameter", http.StatusBadRequest)
+		return
+	}
+	result := filtered.Delete(nil)
 	if result.Error != nil {
 		tx.Rollback()
 		r.writeError(w, "Failed to delete records: "+result.Error.Error(), http.StatusInternalServerError)
 		return
 	}
-
+	if accActive {
+		if err := r.refreshAccumulated(tx, accSpec); err != nil {
+			tx.Rollback()
+			r.writeError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
 	if err := tx.Commit().Error; err != nil {
 		r.writeError(w, "Failed to commit transaction: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// deleteByID is the historical ?id= single delete (400/404/204).
-func (r *CRUDRepository[T]) deleteByID(w http.ResponseWriter, id string) {
-
-	idInt, err := strconv.Atoi(id)
-	if err != nil {
-		r.writeError(w, "Invalid id parameter", http.StatusBadRequest)
-		return
+// hasDeletePredicate проверяет, есть ли в query хоть один предикат
+// (зарезервированные ключи вроде sort/order предикатами не считаются).
+func hasDeletePredicate(params map[string][]string) bool {
+	for key := range params {
+		if _, ok := splitFilterKey(key); ok {
+			return true
+		}
 	}
+	return false
+}
 
-	// Используем транзакцию для согласованности
-	tx := r.db.Begin()
-	if tx.Error != nil {
-		r.writeError(w, "Failed to start transaction", http.StatusInternalServerError)
-		return
-	}
-
-	result := tx.Table(r.tableName).Where("id = ?", idInt).Delete(nil)
+// deleteWhere удаляет по готовому условию (одиночный путь ?id=);
+// notFoundAs404=true — 404 при нуле совпадений, иначе тихий 204.
+func deleteWhere[T any](w http.ResponseWriter, r *CRUDRepository[T], tx *gorm.DB, query string, arg any, notFoundAs404 bool) error {
+	result := tx.Table(r.tableName).Where(query, arg).Delete(nil)
 	if result.Error != nil {
-		tx.Rollback()
 		r.writeError(w, "Failed to delete record: "+result.Error.Error(), http.StatusInternalServerError)
-		return
+		return result.Error
 	}
-
-	if result.RowsAffected == 0 {
-		tx.Rollback()
+	if result.RowsAffected == 0 && notFoundAs404 {
 		r.writeError(w, "Record not found", http.StatusNotFound)
-		return
+		return gorm.ErrRecordNotFound
 	}
-
-	if err := tx.Commit().Error; err != nil {
-		r.writeError(w, "Failed to commit transaction: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 // getDistinct serves ?distinct=: capped distinct column values for the
@@ -598,4 +785,16 @@ func (r *CRUDRepository[T]) writeError(w http.ResponseWriter, message string, st
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
+// Helper function to extract ID from entity
+func (r *CRUDRepository[T]) getIDFromEntity(entity T) interface{} {
+	type Identifiable interface {
+		GetID() int64
+	}
+
+	if identifiable, ok := any(entity).(Identifiable); ok {
+		return identifiable.GetID()
+	}
+	return nil
 }

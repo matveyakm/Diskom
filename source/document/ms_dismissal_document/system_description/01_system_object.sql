@@ -24,8 +24,8 @@
     printing_template,
     id_transaction
   ) values (
-    'Снятие с должности',
-    'Снятие с должности',
+    'Увольнение из штата',
+    'Увольнение из штата (уход из штата, без закрытия позиций)',
     1,
     0,
     'СН-',
@@ -45,15 +45,15 @@
         { "field": "id_job_title", "label": "Должность", "end_point": "job_title_directory"}
       ]
     }',
-    'Журнал документов снятия с должности',
-    'Документ снятия с должности',
+    'Журнал документов увольнения из штата',
+    'Документ увольнения из штата',
     '{
       "fields": [
         { "field": "id", "label": "Код", "hidden": true, "required": false },
         { "field": "ddate", "label": "Дата", "hidden": false, "required": true, "default": "now()" },
         { "field": "dnumber", "readonly": true, "label": "Номер", "hidden": false, "required": true },
         { "field": "note", "label": "Примечание", "hidden": false, "required": false },
-        { "field": "id_employee", "label": "Сотрудник", "hidden": false, "required": false, "type": "select", "end_point": "employee_directory" },
+        { "field": "id_employee", "label": "Сотрудник", "hidden": false, "required": true, "type": "select", "end_point": "employee_directory" },
         { "field": "id_organization", "label": "Комитет", "hidden": false, "required": false, "type": "select", "end_point": "organization_directory" },
         { "field": "id_department", "label": "Отдел", "hidden": false, "required": false, "type": "select", "end_point": "department_directory" },
         { "field": "id_job_title", "label": "Должность", "hidden": false, "required": false, "type": "select", "end_point": "job_title_directory" },
@@ -69,26 +69,30 @@
             {
                 "Step": 1,
                 "method": "post",
-                "end_point": "document",
-                "map":
+                "end_point": "dismissal_document",
+                "fields":
                 [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
+                    {"status": 1}
                 ],
                 "FK":
                 [
                     {"id": "id"}
                 ]
-            },
+            }
+        ]
+    }',
+    '{
+        "action": "onSaveEdit",
+        "processing":
+        [
             {
-                "Step": 2,
-                "method": "post",
+                "Step": 1,
+                "method": "put",
                 "end_point": "dismissal_document",
+                "filter": "id",
+                "conditions": [
+                    {"status": 1}
+                ],
                 "fields":
                 [
                     {"status": 1}
@@ -96,18 +100,126 @@
             }
         ]
     }',
-    '',
-    '',
-    '',
+    -- Чистка своих проводок в начале проведения (идемпотентный повтор:
+    -- обрыв связи посреди чинится повтором, а не ручной чисткой).
+    '{
+    "action": "onAcceptance",
+        "processing":
+        [
+            {
+                "Step": 1,
+                "method": "get",
+                "hide_in_preview": true,
+                "end_point": "dismissal_document",
+                "filter": "id",
+                "conditions":
+                [
+                    {"status": 1}
+                ],
+                "FK":
+                [
+                    {"id": "id"},
+                    {"ddate": "ddate"},
+                    {"dnumber": "dnumber"},
+                    {"note": "note"},
+                    {"id_employee": "id_employee"},
+                    {"id_organization": "id_organization"},
+                    {"id_department": "id_department"},
+                    {"id_job_title": "id_job_title"},
+                    {"justification": "justification"},
+                    {"prefix": "prefix"},
+                    {"id_transaction": "id_transaction"}
+                ]
+            },
+            {
+                "Step": 2,
+                "method": "delete",
+                "hide_in_preview": true,
+                "end_point": "employee_data_ledger",
+                "filter": {"id_document": "id"},
+                "query": {
+                    "endpoint": "dismissal_document"
+                }
+            },
+            {
+                "Step": 3,
+                "method": "post",
+                "end_point": "employee_data_ledger",
+                "map": [
+                    {"delta":            -1},
+                    {"endpoint":         "dismissal_document"},
+                    {"id_document":      "id"},
+                    {"ddate":            "ddate"},
+                    {"id_employee":      "id_employee"}
+                ]
+            },
+            {
+                "Step": 4,
+                "method": "put",
+                "hide_in_preview": true,
+                "end_point": "dismissal_document",
+                "filter": "id",
+                "fields": {
+                    "status": 2
+                }
+            }
+        ]
+    }',
+    -- onDelete чистит оба регистра по id_document: employee_data — свои строки,
+    -- staff_placement — только строки, ссылающиеся на этот приказ (наследие
+    -- тестового сида, где увольнение писало и туда; новых circuit нет).
+    '{
+    "action":"onDelete",
+    "processing":[
+        {
+            "step": 1,
+            "method": "get",
+            "hide_in_preview": true,
+            "end_point": "dismissal_document",
+            "filter": "id",
+            "FK": [
+                {"id_document": "id"}
+            ]
+        },
+        {
+            "step": 2,
+            "method": "delete",
+            "end_point": "staff_placement_ledger",
+            "filter": "id_document",
+            "query": {
+                "endpoint": "dismissal_document"
+            }
+        },
+        {
+            "step": 3,
+            "method": "delete",
+            "end_point": "employee_data_ledger",
+            "filter": "id_document",
+            "query": {
+                "endpoint": "dismissal_document"
+            }
+        },
+        {
+            "step": 4,
+            "method": "put",
+            "hide_in_preview": true,
+            "end_point": "dismissal_document",
+            "filter": "id",
+            "fields": {
+                "status": 0
+            }
+        }
+    ]
+    }',
     '{
       "privileges": [
         { "open_list": "true" },
         { "open_item": "true" },
-        { "create": "false" },
-        { "edit": "false" },
-        { "delete": "false" },
-        { "accept": "false" },
-        { "create_related_documents": "false" }
+        { "create": "true" },
+        { "edit": "true" },
+        { "delete": "true" },
+        { "accept": "true" },
+        { "create_related_documents": "true" }
       ]
     }',
     '',

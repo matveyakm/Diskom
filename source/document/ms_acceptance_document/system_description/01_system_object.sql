@@ -40,6 +40,7 @@
         { "field": "status", "label": "", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
+        { "field": "id_committee", "label": "Комитет", "hidden": false, "end_point": "organization_directory" },
         { "field": "note", "label": "Примечание", "hidden": false },
         { "field": "last_name", "label": "Фамилия", "hidden": false },
         { "field": "first_name", "label": "Имя", "hidden": false },
@@ -48,7 +49,7 @@
     }',
     'Журнал документов приёмки сотрудника',
     'Документ приём сотрудника',
-    ''{
+    '{
   "fields": [
     {
       "field": "id",
@@ -69,6 +70,14 @@
       "label": "Номер",
       "hidden": false,
       "required": true
+    },
+    {
+      "field": "id_committee",
+      "label": "Комитет",
+      "hidden": false,
+      "required": true,
+      "type": "select",
+      "end_point": "organization_directory"
     },
     {
       "field": "note",
@@ -233,29 +242,14 @@
             {
                 "Step": 1,
                 "method": "post",
-                "end_point": "document",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "post",
                 "end_point": "acceptance_document",
                 "fields":
                 [
                     {"status": 1}
+                ],
+                "FK":
+                [
+                    {"id": "id"}
                 ]
             }
         ]
@@ -267,30 +261,11 @@
             {
                 "Step": 1,
                 "method": "put",
-                "end_point": "document",
+                "end_point": "acceptance_document",
                 "filter": "id",
                 "conditions": [
                     {"status": 1}
                 ],
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "put",
-                "end_point": "acceptance_document",
                 "fields":
                 [
                     {"status": 1}
@@ -299,6 +274,9 @@
         ]
     }',
     -- Превью confirm: шаги с "hide_in_preview": true скрываются (контракт: frontend/src/shared/api/actionPipeline/effects.ts).
+    -- Чистка своих проводок в начале проведения (идемпотентный повтор).
+    -- Сотрудника в справочнике не трогает: повтор после обрыва может
+    -- оставить сироту (дубль ФИО без проводок) — см. parked.
     '{
     "action": "onAcceptance",
         "processing":
@@ -319,6 +297,7 @@
                     {"ddate":"ddate"},
                     {"dnumber":"dnumber"},
                     {"note":"note"},
+                    {"id_committee": "id_committee"},
                     {"vk_id":"vk_id"},
                     {"prefix":"prefix"},
                     {"id_transaction":"id_transaction"}
@@ -326,23 +305,6 @@
             },
             {
                 "Step": 2,
-                "method": "put",
-                "hide_in_preview": true,
-                "end_point": "document",
-                "filter":"id",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":2},
-                    {"id_user":1},
-                    {"prefix":"prefix"},
-                    {"id_transaction":"id_transaction"}
-                ]
-            },
-            {
-                "Step": 3,
                 "method": "post",
                 "end_point": "employee_directory",
                 "map": [
@@ -350,6 +312,7 @@
                     {"prefix":"prefix"},
                     {"status": 1},
                     {"id_basis": "id"},
+                    {"endpoint_basis": "acceptance_document"},
                     {"name": {"CONCAT":
                         ["last_name", " ", "first_name", " ", "middle_name"]
                         }
@@ -361,26 +324,29 @@
                 ]
             },
             {
+                "Step": 3,
+                "method": "delete",
+                "hide_in_preview": true,
+                "end_point": "employee_data_ledger",
+                "filter": {"id_document": "id"},
+                "query": {
+                    "endpoint": "acceptance_document"
+                }
+            },
+            {
                 "Step": 4,
                 "method": "post",
                 "end_point": "employee_data_ledger",
                 "map": [
-                    {"balance":          1},
+                    {"delta":            1},
+                    {"endpoint":         "acceptance_document"},
                     {"id_document":      "id"},
                     {"ddate":            "ddate"},
                     {"id_employee":      "id_employee"},
-                    {"first_name":       "first_name"},
-                    {"last_name":        "last_name"},
-                    {"middle_name":      "middle_name"},
-                    {"first_genitive":   "first_genitive"},
-                    {"last_genitive":    "last_genitive"},
-                    {"middle_genitive":  "middle_genitive"},
-                    {"first_accusative": "first_accusative"},
-                    {"last_accusative":  "last_accusative"},
-                    {"middle_accusative":"middle_accusative"},
-                    {"vk_id":            "vk_id"},
-                    {"prefix":           "prefix"},
-                    {"id_transaction":   "id_transaction"}
+                    {"fio": {"CONCAT":
+                        ["last_name", " ", "first_name", " ", "middle_name"]
+                        }
+                    }
                 ]
             },
             {
@@ -410,34 +376,22 @@
             "step": 2,
             "method": "delete",
             "end_point": "employee_data_ledger",
-            "map": [
-                {"id_document": "id"}
-            ]
+            "filter": "id_document",
+            "query": {
+                "endpoint": "acceptance_document"
+            }
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "employee_directory",
-            "filter": {"id": "id_employee"},
-            "map": [
-                {"status": 0}
-            ],
+            "filter": "id_employee",
             "fields": {
                 "status": 0
             }
         },
         {
             "step": 4,
-            "method": "put",
-            "hide_in_preview": true,
-            "end_point": "document",
-            "filter": "id",
-            "fields": {
-                "status": 0
-            }
-        },
-        {
-            "step": 5,
             "method": "put",
             "hide_in_preview": true,
             "end_point": "acceptance_document",

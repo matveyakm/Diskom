@@ -41,6 +41,8 @@
         { "field": "ddate", "label": "Дата"},
         { "field": "dnumber", "label": "Номер"},
         { "field": "note", "label": "Примечание"},
+        { "field": "id_employee", "label": "Сотрудник", "end_point": "employee_directory"},
+        { "field": "id_organization", "label": "Комитет", "end_point": "organization_directory"},
         { "field": "id_department", "label": "Отдел", "end_point": "department_directory"},
         { "field": "id_job_title", "label": "Должность", "end_point": "job_title_directory"}
       ]
@@ -53,10 +55,10 @@
         { "field": "ddate", "label": "Дата", "hidden": false, "required": true, "default": "now()" },
         { "field": "dnumber", "readonly": true, "label": "Номер", "hidden": false, "required": true },
         { "field": "note", "label": "Примечание", "hidden": false, "required": false },
-        { "field": "id_employee", "label": "Сотрудник", "hidden": false, "required": false, "type": "select", "end_point": "employee_directory" },
+        { "field": "id_employee", "label": "Сотрудник", "hidden": false, "required": true, "type": "select", "end_point": "employee_directory" },
         { "field": "id_organization", "label": "Комитет", "hidden": false, "required": false, "type": "select", "end_point": "organization_directory" },
-        { "field": "id_department", "label": "Отдел", "hidden": false, "required": false, "type": "select", "end_point": "department_directory" },
-        { "field": "id_job_title", "label": "Должность", "hidden": false, "required": false, "type": "select", "end_point": "job_title_directory" },
+        { "field": "id_department", "label": "Отдел", "hidden": false, "required": true, "type": "select", "end_point": "department_directory" },
+        { "field": "id_job_title", "label": "Должность", "hidden": false, "required": true, "type": "select", "end_point": "job_title_directory" },
         { "field": "justification", "label": "Обоснование", "hidden": false, "required": false },
         { "field": "id_user", "label": "IdUser", "hidden": true, "required": false, "default": 1 },
         { "field": "id_basis", "label": "IdBasis", "hidden": true, "required": false, "default": 0 }
@@ -69,29 +71,14 @@
             {
                 "Step": 1,
                 "method": "post",
-                "end_point": "document",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "post",
                 "end_point": "appointment_document",
                 "fields":
                 [
                     {"status": 1}
+                ],
+                "FK":
+                [
+                    {"id": "id"}
                 ]
             }
         ]
@@ -102,31 +89,11 @@
         [
             {
                 "Step": 1,
-                "method": "put",
-                "end_point": "document",
-                "filter": "id",
+                "method": "post",
+                "end_point": "appointment_document",
                 "conditions": [
                     {"status": 1}
                 ],
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":"prefix"},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "post",
-                "end_point": "appointment_document",
                 "fields":
                 [
                     {"status": 1}
@@ -135,6 +102,8 @@
         ]
     }',
     -- Превью confirm: шаги с "hide_in_preview": true скрываются (контракт: frontend/src/shared/api/actionPipeline/effects.ts).
+    -- Чистка своих проводок в начале проведения (идемпотентный повтор:
+    -- обрыв связи посреди чинится повтором, а не ручной чисткой).
     '{
     "action": "onAcceptance",
         "processing":
@@ -150,38 +119,32 @@
                     {"status": 1}
                 ]
             },
-            {
+{
                 "Step": 2,
-                "method": "put",
+                "method": "delete",
                 "hide_in_preview": true,
-                "end_point": "document",
-                "filter":"id",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":2},
-                    {"id_user":1},
-                    {"prefix":"prefix"},
-                    {"id_transaction":"id_transaction"}
-                ]
+                "end_point": "staff_placement_ledger",
+                "filter": {"id_document": "id"},
+                "query": {
+                    "endpoint": "appointment_document"
+                }
             },
             {
                 "Step": 3,
                 "method": "post",
                 "end_point": "staff_placement_ledger",
                 "map": [
-                    {"balance":           1},
-                    {"id_document":      "id"},
-                    {"ddate":            "ddate"},
-                    {"id_employee":      "id_employee"},
-                    {"id_organization":  "id_organization"},
-                    {"id_department":    "id_department"},
-                    {"id_job_title":     "id_job_title"},
-                    {"id_jastification": "id_jastification"},
-                    {"prefix":           "prefix"},
-                    {"id_transaction":   "id_transaction"}
+                    {"endpoint":               "appointment_document"},
+                    {"event":                  "open"},
+                    {"id_document":            "id"},
+                    {"ddate":                  "ddate"},
+                    {"id_employee":            "id_employee"},
+                    {"id_organization":        "id_organization"},
+                    {"id_department":          "id_department"},
+                    {"id_job_title":           "id_job_title"},
+                    {"justification":          "justification"},
+                    {"prefix":                 "prefix"},
+                    {"id_transaction":         "id_transaction"}
                 ]
             },
             {
@@ -211,22 +174,13 @@
             "step": 2,
             "method": "delete",
             "end_point": "staff_placement_ledger",
-            "map": [
-                {"id_document": "id"}
-            ]
-        },
-        {
-            "step": 4,
-            "method": "put",
-            "hide_in_preview": true,
-            "end_point": "document",
-            "filter": "id",
-            "fields": {
-                "status": 0
+            "filter": "id_document",
+            "query": {
+                "endpoint": "appointment_document"
             }
         },
         {
-            "step": 5,
+            "step": 3,
             "method": "put",
             "hide_in_preview": true,
             "end_point": "appointment_document",

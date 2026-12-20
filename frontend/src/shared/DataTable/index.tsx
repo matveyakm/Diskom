@@ -40,7 +40,7 @@ const DataTable = <T extends TableRow = TableRow>({
         [columnFilters]
     );
 
-    const {table} = useTable<T>({columns, rows, fields});
+    const {table} = useTable<T>({columns, rows, fields, serviceRef: docName});
     const {isOpen, data: selectedRow, mode, openForEdit, openForCreate, close} = useModal<T>();
     const {menu, openMenu, closeMenu} = useContextMenu<T>();
     const {activeRow, selectRow, clearSelection} = useRowSelection<T>();
@@ -161,6 +161,9 @@ const DataTable = <T extends TableRow = TableRow>({
                 <TableModal
                     selectedRow={selectedRow}
                     onClose={close}
+                    // После сохранения/проведения — просмотр записанной строки
+                    // (openForEdit без флага правок открывается просмотром).
+                    onSavedRow={(row) => openForEdit(row)}
                     docName={docName ?? "Документ"}
                     fields={fields ?? []}
                     blocks={blocks}

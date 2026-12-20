@@ -7,7 +7,14 @@ export interface FormField {
     readonly?: boolean;
     default?: unknown;
     end_point?: string;
+    /** Ограничение числа файлов для type: "file" (жёсткий гейт выборки: сверх лимита загрузить нельзя). */
+    max_count?: number;
 }
+
+/** Суффикс виртуального поля «снятые с выборки»: FileField пишет туда id
+    файлов, убранных крестиком (для шага detach пайплайна); строка файлов
+    при этом НЕ удаляется — станет сиротой, подберёт GC. */
+export const FILE_DETACHED_SUFFIX = "_detached";
 
 export interface RawColumnItem {
     field: string;

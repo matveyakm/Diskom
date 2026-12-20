@@ -17,16 +17,20 @@ export interface ProcessingStep {
     method?: string;
     end_point: string;
     hide_in_preview?: boolean;
-    map?: Record<string, unknown>[];
+    // map: массив односоставных {target: source} или плоский объект.
+    map?: Record<string, unknown>[] | Record<string, unknown>;
     fields?: Record<string, unknown>[];
-    /**
-     * Идентификация строки для GET/PUT/DELETE. Строка — same-name
-     * (`"id"` → `?id=<ctx.id>`); объект — переименование
-     * (`{"id": "id_employee"}` → `?id=<ctx.id_employee>`) для случаев,
-     * когда нужного ключа в строке нет, а значение есть под другим именем.
-     * Нерезолвящиеся ключи пропускаются (см. build*Query).
-     */
-    filter?: string | Record<string, string>;
+    // filter: строка same-name (?id=<ctx.id>) или объект-переименование
+    // (?id=<ctx.id_employee>). Путь исполнения — executeStep в index.ts.
+    filter?: string | Record<string, unknown>;
+    // query: статические литералы в query (не из контекста),
+    // например {"status": 2} для выборки только проведённых.
+    query?: Record<string, unknown>;
+    // merge: вливать ли GET-запись в контекст (дефолт true — как раньше).
+    // merge: false оставляет контекст нетронутым, работает только FK:
+    // для справочных GET (предыдущий логотип и т.п.), чтобы чужая строка
+    // не затоптала поля формы для следующих шагов.
+    merge?: boolean;
     FK?: Record<string, string>[];
     conditions?: Record<string, unknown>[];
 }

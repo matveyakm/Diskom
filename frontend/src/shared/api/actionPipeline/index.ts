@@ -65,6 +65,41 @@ export const applyDefaults = (
     return result;
 };
 
+const resolveValue = (source: unknown, context: Record<string, unknown>): unknown => {
+    if (typeof source === "string") {
+        return Object.prototype.hasOwnProperty.call(context, source)
+            ? (context[source] ?? null)
+            : source;
+    }
+    if (source && typeof source === "object" && !Array.isArray(source)) {
+        const rec = source as Record<string, unknown>;
+        if (rec.CONCAT && Array.isArray(rec.CONCAT)) {
+            return rec.CONCAT.map((part: unknown) =>
+                typeof part === "string" && Object.prototype.hasOwnProperty.call(context, part)
+                    ? String(context[part] ?? "")
+                    : String(part ?? ""),
+            ).join("");
+        }
+    }
+    return source;
+};
+
+// firstRecordOf достаёт первую запись из ответа: одиночная строка как есть,
+// пачка {data: [...]} — нулевой элемент, пустая пачка — undefined (merge и
+// FK молча пропускают, вместо падения на конверте).
+const firstRecordOf = (response: unknown): Record<string, unknown> | undefined => {
+    const unwrapped = (response as Record<string, unknown>)?.data ?? response;
+    const inner = Array.isArray(unwrapped)
+        ? unwrapped[0]
+        : Array.isArray((unwrapped as Record<string, unknown>)?.data)
+          ? (unwrapped as { data: Record<string, unknown>[] }).data[0]
+          : unwrapped;
+    if (inner && typeof inner === "object") {
+        return inner as Record<string, unknown>;
+    }
+    return undefined;
+};
+
 const checkConditions = (
     conditions: Record<string, unknown>[] | undefined,
     context: Record<string, unknown>,
@@ -121,11 +156,81 @@ const executeStep = async (
 
     const url = `/api/${step.end_point}`;
     const params: Record<string, string> = {};
+    // Сколько параметров пришло именно из filter (не из query/map-литералов):
+    // шаг, чей filter ни во что не резолвнулся, для get/put/delete
+    // пропускается молча (нечего чистить/читать — идемпотентный no-op),
+    // а не шлёт запрос с пустым/битым scope. POST не пропускается никогда
+    // (создание filter не требует).
+    let filterParams = 0;
+    const hasFilterSpec =
+        (typeof step.filter === "string" && step.filter !== "") ||
+        (step.filter !== null &&
+            typeof step.filter === "object" &&
+            !Array.isArray(step.filter) &&
+            Object.keys(step.filter as Record<string, unknown>).length > 0);
 
-    // Legacy same-name query для GET/POST (PUT/DELETE строят свой через
-    // buildPutQuery/buildDeleteQuery). Объектная форма здесь не встречается.
-    if (typeof step.filter === "string" && step.filter && context[step.filter] !== undefined) {
-        params[step.filter] = String(context[step.filter]);
+    // Строковый фильтр — same-name (?id=<ctx.id>).
+    // Пустое/нулевое значение — отсутствие связи (как нулевой FK ниже),
+    // а не фильтр: иначе чистка непроведённого падала бы в 400/404.
+    if (typeof step.filter === "string" && step.filter !== "") {
+        const v = context[step.filter];
+        if (v !== undefined && v !== null && v !== "" && v !== 0 && v !== "0") {
+            params[step.filter] = String(v);
+            filterParams++;
+        }
+    }
+
+    // Объектный фильтр — переименование (?id=<ctx.id_employee>).
+    // Отсутствующий ключ и нулевой FK пропускаются молча (идемпотентный
+    // no-op чистки непроведённого — та же семантика, что у map-ключей).
+    if (step.filter && typeof step.filter === "object" && !Array.isArray(step.filter)) {
+        for (const [target, source] of Object.entries(step.filter as Record<string, unknown>)) {
+            if (typeof source === "string") {
+                if (!Object.prototype.hasOwnProperty.call(context, source)) continue;
+                const v = context[source];
+                if (v === null || v === undefined || v === "" || v === 0 || v === "0") continue;
+                params[target] = String(v);
+                filterParams++;
+            } else if (source !== undefined && source !== null) {
+                params[target] = String(source);
+                filterParams++;
+            }
+        }
+    }
+
+    // Фильтр задан, но ни во что не резолвнулся — шагу нечего делать:
+    // GET не должен мержить чужую первую строку, PUT/DELETE — бить
+    // с пустым scope (раньше было 400 и рвалась вся цепочка).
+    if (hasFilterSpec && filterParams === 0 && (method === "get" || method === "put" || method === "delete")) {
+        console.log(`[actionPipeline] Step skipped: filter of ${step.end_point} resolved to nothing`);
+        return;
+    }
+
+    // DELETE: query строится ещё и из map (target←source из контекста;
+    // отсутствующий ключ/нулевой FK пропускаются, литералы идут как есть).
+    // PUT/POST map уезжает в тело (там его читает бэкенд).
+    // Явные литералы query (не из контекста): например {"status": 2} —
+    // static-фильтр, которого нет в форме (провести можно только проведённое,
+    // удалить — только своё; движок literals не резолвит).
+    if (step.query && typeof step.query === "object" && !Array.isArray(step.query)) {
+        for (const [target, value] of Object.entries(step.query as Record<string, unknown>)) {
+            if (value === undefined || value === null || value === "") continue;
+            params[target] = String(value);
+        }
+    }
+    if (method === "delete" && step.map) {
+        const mappings = Array.isArray(step.map) ? step.map : [step.map];
+        for (const mapping of mappings) {
+            const [target, source] = Object.entries(mapping as Record<string, unknown>)[0];
+            if (typeof source === "string") {
+                if (!Object.prototype.hasOwnProperty.call(context, source)) continue;
+                const v = context[source];
+                if (v === null || v === undefined || v === "" || v === 0 || v === "0") continue;
+                params[target] = String(v);
+            } else if (source !== undefined && source !== null) {
+                params[target] = String(source);
+            }
+        }
     }
 
     const queryString = Object.keys(params).length
@@ -141,24 +246,23 @@ const executeStep = async (
             console.log(`[actionPipeline] GET ${fullUrl}`);
             response = await api.get<unknown>(fullUrl);
             console.log(`[actionPipeline] GET response:`, JSON.stringify(response));
-            const unwrapped = (response as Record<string, unknown>)?.data ?? response;
-            console.log(`[actionPipeline] GET unwrapped:`, JSON.stringify(unwrapped));
-            if (unwrapped) {
-                const record = Array.isArray(unwrapped) ? (unwrapped as unknown[])[0] : unwrapped;
-                console.log(`[actionPipeline] GET record:`, JSON.stringify(record));
-                if (record && typeof record === "object") {
-                    Object.assign(context, record as Record<string, unknown>);
-                    console.log(`[actionPipeline] Context after GET:`, JSON.stringify(context));
-                }
+            // Первая запись ответа — и одиночная строка, и data[0] пачки
+            // (без фильтра бэкенд отдаёт конверт {data, pagination}; сортировка
+            // по умолчанию — id DESC, т.е. первой идёт самая новая запись).
+            // merge:false — не вливать запись в контекст (нужен только FK:
+            // иначе чужая строка затопчет поля формы для следующих шагов).
+            const record = firstRecordOf(response);
+            console.log(`[actionPipeline] GET record:`, JSON.stringify(record));
+            if (record && typeof record === "object" && step.merge !== false) {
+                Object.assign(context, record);
+                console.log(`[actionPipeline] Context after GET:`, JSON.stringify(context));
             }
         } else if (method === "delete") {
-            // Никакого path-style /<id>: бэкенд его не маршрутизирует
-            // (падало в заглушку "/" с тихим 200). Только query;
-            // пустой query бэкенд отвергнет 400 — и это правильно.
-            const delQuery = buildDeleteQuery(step, context);
-            const delUrl = `${url}${delQuery}`;
-            console.log(`[actionPipeline] DELETE ${delUrl}`);
-            await api.delete(delUrl);
+            // Query — единственный рабочий путь: path-style бэкенд не
+            // маршрутизирует (падает в заглушку / с тихим 200 — молчаливый
+            // no-op вместо удаления). Пустой DELETE — честный 400 с бэка.
+            console.log(`[actionPipeline] DELETE ${url}${queryString}`);
+            await api.delete(`${url}${queryString}`);
             console.log(`[actionPipeline] DELETE success`);
         } else if (method === "put") {
             // Query — только из filter (map у PUT строит ТЕЛО):
@@ -186,7 +290,7 @@ const executeStep = async (
         throw err;
     }
 
-    const responseData = (response as Record<string, unknown>)?.data ?? response;
+    const responseData = firstRecordOf(response);
     if (step.FK && Array.isArray(step.FK) && responseData) {
         console.log(`[actionPipeline] FK mapping from response:`, JSON.stringify(responseData));
         for (const fkMap of step.FK) {

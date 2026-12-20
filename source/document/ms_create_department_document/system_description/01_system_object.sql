@@ -51,7 +51,12 @@
         { "field": "id", "label": "", "hidden": true, "required": false },
         { "field": "ddate", "label": "Дата", "hidden": false, "required": true, "default": "now()" },
         { "field": "dnumber", "readonly": true, "label": "Номер", "hidden": false, "required": true },
-        { "field": "name", "label": "Название", "hidden": false, "required": false, "default": "" },
+        { "field": "name", "label": "Название (именительный)", "hidden": false, "required": false, "default": "" },
+        { "field": "name_genitive", "label": "Родительный (кого? чего?)", "hidden": false, "required": false, "default": "" },
+        { "field": "name_dative", "label": "Дательный (кому? чему?)", "hidden": false, "required": false, "default": "" },
+        { "field": "name_accusative", "label": "Винительный (кого? что?)", "hidden": false, "required": false, "default": "" },
+        { "field": "name_instrumental", "label": "Творительный (кем? чем?)", "hidden": false, "required": false, "default": "" },
+        { "field": "name_prepositional", "label": "Предложный (о ком? о чём?)", "hidden": false, "required": false, "default": "" },
         { "field": "note", "label": "Примечание", "hidden": false, "required": false, "default": "" },
         { "field": "id_user", "label": "", "hidden": true, "required": false, "default": 1 },
         { "field": "id_basis", "label": "", "hidden": true, "required": false, "default": 0 },
@@ -65,29 +70,14 @@
             {
                 "Step": 1,
                 "method": "post",
-                "end_point": "document",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "post",
                 "end_point": "create_department_document",
                 "fields":
                 [
                     {"status": 1}
+                ],
+                "FK":
+                [
+                    {"id": "id"}
                 ]
             }
         ]
@@ -99,31 +89,11 @@
             {
                 "Step": 1,
                 "method": "put",
-                "end_point": "document",
+                "end_point": "create_department_document",
                 "filter": "id",
                 "conditions": [
                     {"status": 1}
                 ],
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"name":"name"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "put",
-                "end_point": "create_department_document",
                 "fields":
                 [
                     {"status": 1}
@@ -152,6 +122,11 @@
                     {"ddate":"ddate"},
                     {"dnumber":"dnumber"},
                     {"name":"name"},
+                    {"name_genitive":"name_genitive"},
+                    {"name_dative":"name_dative"},
+                    {"name_accusative":"name_accusative"},
+                    {"name_instrumental":"name_instrumental"},
+                    {"name_prepositional":"name_prepositional"},
                     {"note":"note"},
                     {"prefix":"prefix"},
                     {"id_transaction":"id_transaction"}
@@ -159,23 +134,6 @@
             },
             {
                 "Step": 2,
-                "method": "put",
-                "hide_in_preview": true,
-                "end_point": "document",
-                "filter":"id",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":2},
-                    {"id_user":1},
-                    {"prefix":"prefix"},
-                    {"id_transaction":"id_transaction"}
-                ]
-            },
-            {
-                "Step": 3,
                 "method": "post",
                 "end_point": "department_directory",
                 "map": [
@@ -183,14 +141,20 @@
                     {"prefix":"prefix"},
                     {"status": 1},
                     {"id_basis": "id"},
-                    {"name": "name"}
+                    {"endpoint_basis": "create_department_document"},
+                    {"name": "name"},
+                    {"name_genitive": "name_genitive"},
+                    {"name_dative": "name_dative"},
+                    {"name_accusative": "name_accusative"},
+                    {"name_instrumental": "name_instrumental"},
+                    {"name_prepositional": "name_prepositional"}
                 ],
                 "FK": [
                     {"id_department": "id"}
                 ]
             },
             {
-                "Step": 4,
+                "Step": 3,
                 "method": "post",
                 "end_point": "department_data_ledger",
                 "map": [
@@ -202,12 +166,17 @@
                     {"id_employee":      "id_employee"},
                     {"job_title":        "job_title"},
                     {"name":             "name"},
+                    {"name_genitive": "name_genitive"},
+                    {"name_dative": "name_dative"},
+                    {"name_accusative": "name_accusative"},
+                    {"name_instrumental": "name_instrumental"},
+                    {"name_prepositional": "name_prepositional"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
                 ]
             },
             {
-                "Step": 5,
+                "Step": 4,
                 "method": "put",
                 "hide_in_preview": true,
                 "end_point": "create_department_document",
@@ -233,34 +202,19 @@
             "step": 2,
             "method": "delete",
             "end_point": "department_data_ledger",
-            "map": [
-                {"id_document": "id"}
-            ]
+            "filter": "id_document"
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "department_directory",
-            "filter": {"id": "id_department"},
-            "map": [
-                {"status": 0}
-            ],
+            "filter": "id_department",
             "fields": {
                 "status": 0
             }
         },
         {
             "step": 4,
-            "method": "put",
-            "hide_in_preview": true,
-            "end_point": "document",
-            "filter": "id",
-            "fields": {
-                "status": 0
-            }
-        },
-        {
-            "step": 5,
             "method": "put",
             "hide_in_preview": true,
             "end_point": "create_department_document",
