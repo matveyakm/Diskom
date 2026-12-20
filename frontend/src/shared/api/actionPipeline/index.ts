@@ -65,25 +65,6 @@ export const applyDefaults = (
     return result;
 };
 
-const resolveValue = (source: unknown, context: Record<string, unknown>): unknown => {
-    if (typeof source === "string") {
-        return Object.prototype.hasOwnProperty.call(context, source)
-            ? (context[source] ?? null)
-            : source;
-    }
-    if (source && typeof source === "object" && !Array.isArray(source)) {
-        const rec = source as Record<string, unknown>;
-        if (rec.CONCAT && Array.isArray(rec.CONCAT)) {
-            return rec.CONCAT.map((part: unknown) =>
-                typeof part === "string" && Object.prototype.hasOwnProperty.call(context, part)
-                    ? String(context[part] ?? "")
-                    : String(part ?? ""),
-            ).join("");
-        }
-    }
-    return source;
-};
-
 // firstRecordOf достаёт первую запись из ответа: одиночная строка как есть,
 // пачка {data: [...]} — нулевой элемент, пустая пачка — undefined (merge и
 // FK молча пропускают, вместо падения на конверте).

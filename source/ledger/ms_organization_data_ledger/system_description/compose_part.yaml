@@ -35,3 +35,4 @@
       - "traefik.http.services.api_ms_organization_data_ledger.loadbalancer.server.port=8443" #
       - "traefik.http.routers.api_ms_organization_data_ledger.entrypoints=websecure" # Слушаем только 443
       - "traefik.http.routers.api_ms_organization_data_ledger.tls=true" # Включаем TLS снаружи
+      - "traefik.http.routers.api_ms_organization_data_ledger.middlewares=forward-auth@file"

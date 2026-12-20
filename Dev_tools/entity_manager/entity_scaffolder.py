@@ -81,6 +81,18 @@ def generate_model_go(fields, ref):
     lines.append("\treturn o.Id")
     lines.append("}")
     lines.append("")
+
+    basis_fields = {
+        f["column"]: f["name"]
+        for f in fields
+        if f["column"] in ("id_basis", "endpoint_basis")
+    }
+    if len(basis_fields) == 2:
+        lines.append("func (o *Object) Basis() (int64, string) {")
+        lines.append(f"\treturn o.{basis_fields['id_basis']}, o.{basis_fields['endpoint_basis']}")
+        lines.append("}")
+        lines.append("")
+
     return "\n".join(lines)
 
 

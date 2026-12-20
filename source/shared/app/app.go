@@ -24,6 +24,9 @@ type App[T any] struct {
 	Cfg        *config.Config
 	Repository *restController.CRUDRepository[T]
 	Authz      *authz.Middleware
+	// Files — вторая таблица сервиса (файловые приложения сущностей,
+	// см. controller/files.go). Одна на БД, одинаковая везде.
+	Files *restController.FileHandler
 }
 
 func (a *App[T]) CreateConnection() {
@@ -104,10 +107,11 @@ func (a *App[T]) CreateRoutes() {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("Service is running"))
 	})
-	mux.HandleFunc(basePath, a.Repository.HandleRequest)
+	handler := http.Handler(http.HandlerFunc(a.Repository.HandleRequest))
 	if a.Authz != nil {
 		handler = a.Authz.Wrap(handler)
 	}
+	mux.Handle(basePath, handler)
 	// Файлы — на двух путях: /api/files (прямой доступ по IP контейнера)
 	// и /api/<ref>/files (через traefik: PathPrefix префикс НЕ срезает,
 	// сервис видит полный путь; пайплайны ходят как end_point "<ref>/files").

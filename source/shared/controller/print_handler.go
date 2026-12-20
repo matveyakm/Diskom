@@ -71,9 +71,11 @@ func (r *CRUDRepository[T]) handlePrintBuild(w http.ResponseWriter, req *http.Re
 	plainTpl := tpl
 	var slotImages map[string][]byte
 	var problems []PrintProblem
+	requestRepo := *r
+	requestRepo.httpClient = forwardedHTTPClient(r.httpClient, req.Header)
 	if templateNeedsAssembly(tpl) {
 		var merr error
-		plainTpl, slotImages, problems, merr = r.materializePrint(tpl, row, r.ReportSlots)
+		plainTpl, slotImages, problems, merr = requestRepo.materializePrint(tpl, row, r.ReportSlots)
 		if merr != nil {
 			r.writeError(w, "Cannot assemble report: "+merr.Error(), http.StatusInternalServerError)
 			return
@@ -81,7 +83,7 @@ func (r *CRUDRepository[T]) handlePrintBuild(w http.ResponseWriter, req *http.Re
 	}
 
 	// Имена вместо id: подменяем до рендера (fail-open внутри).
-	record := resolvePrintRefs(row, plainTpl, r.httpClient)
+	record := resolvePrintRefs(row, plainTpl, requestRepo.httpClient)
 
 	// Строгие плейсхолдеры ({{x!}}): пустое значение — несмертельная проблема
 	// (красная ОШИБКА в DOCX, список в PDF), а не аварийный останов.

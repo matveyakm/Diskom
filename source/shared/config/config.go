@@ -19,18 +19,6 @@ type DBConfig struct {
 type ServerConfig struct {
 	Port      int
 	TableName string
-type AuthzConfig struct {
-	Enabled                  bool
-	SystemObjectID           int64
-	EmployeeDirectoryURL     string
-	RoleGroupLedgerURL       string
-	RolePrivilegeLedgerURL   string
-	SystemObjectDirectoryURL string
-	CacheTTL                 time.Duration
-	RequestTimeout           time.Duration
-	AdminEmployeeIDs         map[int64]struct{}
-}
-
 	// AppRef — endpoint/ref этого сервиса для рёбер document_link.
 	AppRef string
 	// LinkURL — адрес ms_system_document_link; пусто = outbox/link выключены.
@@ -43,6 +31,18 @@ type AuthzConfig struct {
 	ServiceURLTemplate string
 	// RetryConcurrency — сколько сервисов дергать параллельно при fan-out.
 	RetryConcurrency int
+}
+
+type AuthzConfig struct {
+	Enabled                  bool
+	SystemObjectID           int64
+	EmployeeDirectoryURL     string
+	RoleGroupLedgerURL       string
+	RolePrivilegeLedgerURL   string
+	SystemObjectDirectoryURL string
+	CacheTTL                 time.Duration
+	RequestTimeout           time.Duration
+	AdminEmployeeIDs         map[int64]struct{}
 }
 
 type Config struct {

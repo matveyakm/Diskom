@@ -1,0 +1,12 @@
+.git
+frontend
+protofront
+doc
+dynamic
+docker-compose*.yaml
+auth/forward-auth
+**/main
+**/*.test
+**/*.out
+**/*.log
+.postgres-data

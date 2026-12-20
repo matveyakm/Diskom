@@ -180,6 +180,7 @@ export const resolveFilterEntries = (
         return params;
     }
     for (const [queryKey, contextKey] of Object.entries(filter)) {
+        if (typeof contextKey !== "string") continue;
         if (!isMissingRef(context[contextKey])) {
             params[queryKey] = String(context[contextKey]);
         }

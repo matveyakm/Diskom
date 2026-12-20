@@ -44,15 +44,6 @@ const CustomToolbar = ({onAdd, onEdit, onCreateRelated, canCreateRelated, onOpen
             </span>
 
             <div className={styles.actionsWrapper}>
-                {onOpenFilters && (
-                    <button type="button" className={styles.filterButton} onClick={onOpenFilters}>
-                        <Filter/>
-                        Фильтры
-                        {(activeFilterCount ?? 0) > 0 && (
-                            <span className={styles.filterBadge}>{activeFilterCount}</span>
-                        )}
-                    </button>
-                )}
                 <div className={`${styles.editNav} ${selectedRow ? styles.visible : ""}`}>
                     <div className={styles.modalBtn} title="Редактировать"
                          onClick={(e) => {

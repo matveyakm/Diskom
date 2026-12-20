@@ -10,7 +10,7 @@
       - postgres_ms_role_formation_document:/var/lib/postgresql
       - ./source/document/ms_role_formation_document/dbshell:/docker-entrypoint-initdb.d/
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -p 5434"]
       interval: 5s
       timeout: 5s
       retries: 5

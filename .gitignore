@@ -1,6 +1,8 @@
 certs/
 certs/local.key
 certs/local.crt
+certs/server.key
+certs/server.crt
 certs/discom.spbgu.localhost+1.pem
 certs/discom.spbgu.localhost+1-key.pem
 **/__pycache__/
@@ -9,4 +11,14 @@ docker-compose.yaml
 source/directory/ms_system_object_directory/dbshell/db.sh
 MEMORY.md
 start-project.ps1
+
+auth/parameters.env
+
+# Go build artifacts and local logs
+source/**/main
+auth/forward-auth
+source/report/ms_job_report/ms_job_report
+*.test
+*.out
+*.log
 .env
