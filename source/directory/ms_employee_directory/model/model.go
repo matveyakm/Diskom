@@ -9,6 +9,7 @@ type Object struct {
 	EndpointBasis string `gorm:"column:endpoint_basis" json:"endpoint_basis"`
 	Status        int16  `gorm:"column:status;default:1" json:"status"`
 	VkId          string `gorm:"column:vk_id" json:"vk_id"`
+	Email         string `gorm:"column:e_mail" json:"email"`
 	IdTransaction string `gorm:"column:id_transaction" json:"id_transaction"`
 }
 

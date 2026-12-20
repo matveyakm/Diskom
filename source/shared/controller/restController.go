@@ -476,7 +476,7 @@ func (r *CRUDRepository[T]) getList(w http.ResponseWriter, req *http.Request) {
 				r.writeError(w, "Failed to encode records", http.StatusInternalServerError)
 				return
 			}
-			enrichRows(r.httpClient, rows, specs)
+			enrichRows(forwardedHTTPClient(r.httpClient, req.Header), rows, specs)
 			data = rows
 		}
 	}

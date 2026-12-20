@@ -13,6 +13,8 @@ COPY ./source/directory/ms_organization_directory/go.mod ./directory/ms_organiza
 COPY ./source/directory/ms_regulations_clauses_directory/go.mod ./directory/ms_regulations_clauses_directory/
 COPY ./source/directory/ms_disciplinary_measures/go.mod ./directory/ms_disciplinary_measures/
 COPY ./source/directory/ms_reasons_for_the_dcs_disagreement/go.mod ./directory/ms_reasons_for_the_dcs_disagreement/
+COPY ./source/directory/ms_role_group_directory/go.mod ./directory/ms_role_group_directory/
+COPY ./source/directory/ms_roles_directory/go.mod ./directory/ms_roles_directory/
 
 COPY ./source/document/ms_appointment_document/go.mod ./document/ms_appointment_document/
 COPY ./source/document/ms_dismissal_document/go.mod ./document/ms_dismissal_document/
@@ -28,6 +30,10 @@ COPY ./source/document/ms_create_counterparty_document/go.mod ./document/ms_crea
 COPY ./source/document/ms_create_organization_document/go.mod ./document/ms_create_organization_document/
 COPY ./source/document/ms_create_regulations_clauses_document/go.mod ./document/ms_create_regulations_clauses_document/
 COPY ./source/document/ms_symbolism_document/go.mod ./document/ms_symbolism_document/
+COPY ./source/document/ms_create_role_document/go.mod ./document/ms_create_role_document/
+COPY ./source/document/ms_create_role_group_document/go.mod ./document/ms_create_role_group_document/
+COPY ./source/document/ms_role_formation_document/go.mod ./document/ms_role_formation_document/
+COPY ./source/document/ms_role_group_formation_document/go.mod ./document/ms_role_group_formation_document/
 COPY ./source/reports/ms_headcount_report/go.mod ./reports/ms_headcount_report/
 
 COPY ./source/ledger/ms_employee_data_ledger/go.mod ./ledger/ms_employee_data_ledger/
@@ -36,6 +42,9 @@ COPY ./source/ledger/ms_department_data_ledger/go.mod ./ledger/ms_department_dat
 COPY ./source/ledger/ms_job_title_data_ledger/go.mod ./ledger/ms_job_title_data_ledger/
 COPY ./source/ledger/ms_organization_data_ledger/go.mod ./ledger/ms_organization_data_ledger/
 COPY ./source/ledger/ms_symbolism_data_ledger/go.mod ./ledger/ms_symbolism_data_ledger/
+COPY ./source/ledger/ms_role_data_ledger/go.mod ./ledger/ms_role_data_ledger/
+COPY ./source/ledger/ms_role_group_data_ledger/go.mod ./ledger/ms_role_group_data_ledger/
+COPY ./source/ledger/ms_role_privilege_data_ledger/go.mod ./ledger/ms_role_privilege_data_ledger/
 
 
 COPY ./source/shared/go.mod ./shared/
@@ -54,6 +63,8 @@ COPY ./source/directory/ms_organization_directory/ ./directory/ms_organization_d
 COPY ./source/directory/ms_regulations_clauses_directory/ ./directory/ms_regulations_clauses_directory/
 COPY ./source/directory/ms_disciplinary_measures/ ./directory/ms_disciplinary_measures/
 COPY ./source/directory/ms_reasons_for_the_dcs_disagreement/ ./directory/ms_reasons_for_the_dcs_disagreement/
+COPY ./source/directory/ms_role_group_directory/ ./directory/ms_role_group_directory/
+COPY ./source/directory/ms_roles_directory/ ./directory/ms_roles_directory/
 
 
 COPY ./source/document/ms_appointment_document/ ./document/ms_appointment_document/
@@ -70,6 +81,10 @@ COPY ./source/document/ms_create_counterparty_document/ ./document/ms_create_cou
 COPY ./source/document/ms_create_organization_document/ ./document/ms_create_organization_document/
 COPY ./source/document/ms_create_regulations_clauses_document/ ./document/ms_create_regulations_clauses_document/
 COPY ./source/document/ms_symbolism_document/ ./document/ms_symbolism_document/
+COPY ./source/document/ms_create_role_document/ ./document/ms_create_role_document/
+COPY ./source/document/ms_create_role_group_document/ ./document/ms_create_role_group_document/
+COPY ./source/document/ms_role_formation_document/ ./document/ms_role_formation_document/
+COPY ./source/document/ms_role_group_formation_document/ ./document/ms_role_group_formation_document/
 COPY ./source/reports/ms_headcount_report/ ./reports/ms_headcount_report/
 
 
@@ -79,6 +94,9 @@ COPY ./source/ledger/ms_department_data_ledger/ ./ledger/ms_department_data_ledg
 COPY ./source/ledger/ms_job_title_data_ledger/ ./ledger/ms_job_title_data_ledger/
 COPY ./source/ledger/ms_organization_data_ledger/ ./ledger/ms_organization_data_ledger/
 COPY ./source/ledger/ms_symbolism_data_ledger/ ./ledger/ms_symbolism_data_ledger/
+COPY ./source/ledger/ms_role_data_ledger/ ./ledger/ms_role_data_ledger/
+COPY ./source/ledger/ms_role_group_data_ledger/ ./ledger/ms_role_group_data_ledger/
+COPY ./source/ledger/ms_role_privilege_data_ledger/ ./ledger/ms_role_privilege_data_ledger/
 
 
 COPY ./source/shared/ ./shared/

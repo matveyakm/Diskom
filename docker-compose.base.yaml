@@ -15,7 +15,9 @@ services:
       - "8443:443"
 
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Podman (rootless): Traefik reads containers via the podman API socket.
+      # Requires: systemctl --user enable podman.socket + loginctl enable-linger.
+      - /run/user/1000/podman/podman.sock:/var/run/docker.sock:ro
       - ./certs:/certs:ro
       - ./dynamic:/dynamic:ro
 
@@ -27,8 +29,8 @@ services:
       - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
       - "--entrypoints.websecure.address=:443"
 
-      # File provider для TLS
-      - "--providers.file.filename=/dynamic/tls.yaml"
+      # File provider: TLS certificates + ForwardAuth middleware
+      - "--providers.file.directory=/dynamic"
       - "--providers.file.watch=true"
 
       # Docker provider
@@ -95,22 +97,23 @@ services:
       vnet:
         ipv4_address: 172.25.0.7 # Assign a static IP within your subnet
 
-  #  frontend-js:
-  #    build:
-  #      context: ./protofront
-  #      dockerfile: Dockerfile
-  #    container_name: frontend-js
-  #    restart: unless-stopped
-  #    labels:
-  #      - "traefik.enable=true"
-  #      - "traefik.docker.network=disciplinary-committee_vnet"
-  #      - "traefik.http.routers.frontend-js.rule=Host(`discom.spbgu.90.188.89.63.nip.io`) || Host('discom.spbgu.localhost`)"
-  #      - "traefik.http.routers.frontend-js.entrypoints=websecure"
-  #      - "traefik.http.services.frontend-js.loadbalancer.server.port=80"
-  #      - "traefik.http.routers.frontend-js.priority=1000"
-  #    networks:
-  #      vnet:
-  #        ipv4_address: 172.25.0.8 # Assign a static IP within your subnet
+#  frontend-js:
+#    build:
+#      context: ./protofront
+#      dockerfile: Dockerfile
+#    container_name: frontend-js
+#    restart: unless-stopped
+#    labels:
+#      - "traefik.enable=true"
+#      - "traefik.docker.network=disciplinary-committee_vnet"
+#      - "traefik.http.routers.frontend-js.rule=Host(`discom.spbgu.90.188.89.63.nip.io`) || Host(`discom.spbgu.localhost`)"
+#      - "traefik.http.routers.frontend-js.entrypoints=websecure"
+#      - "traefik.http.routers.frontend-js.tls=true"
+#      - "traefik.http.routers.frontend-js.middlewares=forward-auth@file"
+#      - "traefik.http.services.frontend-js.loadbalancer.server.port=80"
+#    networks:
+#      vnet:
+#        ipv4_address: 172.25.0.8 # Assign a static IP within your subnet
 
   frontend-app:
     image: node:20-alpine
@@ -133,10 +136,47 @@ services:
       - "traefik.http.routers.frontend-app.rule=Host(`discom.spbgu.90.188.89.63.nip.io`) || Host(`discom.spbgu.localhost`)"
       - "traefik.http.routers.frontend-app.entrypoints=websecure"
       - "traefik.http.routers.frontend-app.tls=true"
+      - "traefik.http.routers.frontend-app.middlewares=forward-auth@file"
       - "traefik.http.services.frontend-app.loadbalancer.server.port=5173"
     networks:
       vnet:
         ipv4_address: 172.25.0.9
+
+  forward-auth:
+    build:
+      context: ./auth
+    image: localhost/forward-auth:latest
+    container_name: forward-auth
+    restart: unless-stopped
+    env_file:
+      - ./auth/parameters.env
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/auth/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=disciplinary-committee_vnet"
+      - "traefik.http.routers.forward-auth.rule=(Host(`discom.spbgu.90.188.89.63.nip.io`) || Host(`discom.spbgu.localhost`)) && (Path(`/auth/login`) || Path(`/auth/callback`) || Path(`/auth/logout`) || Path(`/auth/me`) || Path(`/auth/logged-out`) || Path(`/auth/health`) || Path(`/auth/mock-login`) || Path(`/auth/email/login`) || Path(`/auth/email/verify`) || Path(`/auth/select-role`) || Path(`/auth/switch-role`))"
+      - "traefik.http.routers.forward-auth.entrypoints=websecure"
+      - "traefik.http.routers.forward-auth.tls=true"
+      - "traefik.http.routers.forward-auth.priority=1000"
+      - "traefik.http.services.forward-auth.loadbalancer.server.port=8080"
+    networks:
+      vnet:
+        ipv4_address: 172.25.0.10
+
+  mailpit:
+    image: docker.io/axllent/mailpit:latest
+    container_name: mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    networks:
+      vnet:
+        ipv4_address: 172.25.0.11
 
   # ---  Microservices ---
 

@@ -35,3 +35,4 @@
       - "traefik.http.services.api_ms_system_document_link.loadbalancer.server.port=8443"
       - "traefik.http.routers.api_ms_system_document_link.entrypoints=websecure"
       - "traefik.http.routers.api_ms_system_document_link.tls=true"
+      - "traefik.http.routers.api_ms_system_document_link.middlewares=forward-auth@file"

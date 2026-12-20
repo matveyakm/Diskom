@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"shared/authz"
 	"shared/config"
 	restController "shared/controller"
 	"shared/linkoutbox"
@@ -22,6 +23,10 @@ type App[T any] struct {
 	Mux        *http.ServeMux
 	Cfg        *config.Config
 	Repository *restController.CRUDRepository[T]
+	Authz      *authz.Middleware
+	// Files — вторая таблица сервиса (файловые приложения сущностей,
+	// см. controller/files.go). Одна на БД, одинаковая везде.
+	Files *restController.FileHandler
 	// Files — вторая таблица сервиса (файловые приложения сущностей,
 	// см. controller/files.go). Одна на БД, одинаковая везде.
 	Files *restController.FileHandler
@@ -69,6 +74,33 @@ func (a *App[T]) CreateConnection() {
 
 	a.ORM = db
 	a.Repository = restController.NewCRUDRepository[T](a.ORM, a.Cfg.Server.TableName)
+	a.Authz = authz.New(authz.Config{
+		Enabled:                  cfg.Authz.Enabled,
+		TableName:                cfg.Server.TableName,
+		SystemObjectID:           cfg.Authz.SystemObjectID,
+		EmployeeDirectoryURL:     cfg.Authz.EmployeeDirectoryURL,
+		RoleGroupLedgerURL:       cfg.Authz.RoleGroupLedgerURL,
+		RolePrivilegeLedgerURL:   cfg.Authz.RolePrivilegeLedgerURL,
+		SystemObjectDirectoryURL: cfg.Authz.SystemObjectDirectoryURL,
+		CacheTTL:                 cfg.Authz.CacheTTL,
+		RequestTimeout:           cfg.Authz.RequestTimeout,
+		AdminEmployeeIDs:         cfg.Authz.AdminEmployeeIDs,
+	})
+	a.Repository.AppRef = a.Cfg.Server.AppRef
+	a.Repository.LinkOutboxEnabled = a.Cfg.Server.LinkURL != "" && a.Cfg.Server.AppRef != ""
+	// Таблица files — во всех БД одинаково (AutoMigrate покрывает и
+	// существующие volume: initdb-скрипты для них уже не выполнятся).
+	// Отдельного DDL в db.sh нет осознанно: схема одна, владеет shared.
+	if err := restController.EnsureFileTable(a.ORM); err != nil {
+		panic(fmt.Errorf("files table migrate error: %w", err))
+	}
+	if a.Repository.LinkOutboxEnabled {
+		if err := linkoutbox.Ensure(a.ORM); err != nil {
+			panic(fmt.Errorf("link outbox migrate error: %w", err))
+		}
+		go linkoutbox.Run(context.Background(), a.ORM, a.Cfg.Server.LinkURL)
+	}
+	a.Files = restController.NewFileHandler(a.ORM, a.Cfg.Server.TableName)
 	a.Repository.AppRef = a.Cfg.Server.AppRef
 	a.Repository.LinkOutboxEnabled = a.Cfg.Server.LinkURL != "" && a.Cfg.Server.AppRef != ""
 	// Таблица files — во всех БД одинаково (AutoMigrate покрывает и
@@ -93,6 +125,26 @@ func (a *App[T]) CreateRoutes() {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("Service is running"))
 	})
+	handler := http.Handler(http.HandlerFunc(a.Repository.HandleRequest))
+	if a.Authz != nil {
+		handler = a.Authz.Wrap(handler)
+	}
+	mux.Handle(basePath, handler)
+	// Файлы — на двух путях: /api/files (прямой доступ по IP контейнера)
+	// и /api/<ref>/files (через traefik: PathPrefix префикс НЕ срезает,
+	// сервис видит полный путь; пайплайны ходят как end_point "<ref>/files").
+	mux.HandleFunc("/api/files", a.Files.HandleRequest)
+	mux.HandleFunc("/api/"+a.Cfg.Server.TableName+"/files", a.Files.HandleRequest)
+	// Внутренний endpoint: link при старте просит сервис переиграть ошибки.
+	if a.Repository.LinkOutboxEnabled {
+		if token := a.Cfg.Server.InternalRetryToken; token != "" {
+			mux.HandleFunc("/internal/outbox/retry", linkoutbox.RetryHandler(a.ORM, token))
+		} else {
+			log.Printf("[linkoutbox] INTERNAL_RETRY_TOKEN is empty: retry endpoint disabled")
+		}
+	}
+	// Фоновая чистка файлов-сирот (лёгкий тикер; планировщика в стенде нет).
+	a.Files.StartFileGC()
 	mux.HandleFunc(basePath, a.Repository.HandleRequest)
 	// Файлы — на двух путях: /api/files (прямой доступ по IP контейнера)
 	// и /api/<ref>/files (через traefik: PathPrefix префикс НЕ срезает,

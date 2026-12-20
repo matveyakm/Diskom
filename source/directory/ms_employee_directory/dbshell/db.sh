@@ -18,7 +18,8 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
 	endpoint_basis         text NOT NULL DEFAULT '',
     status               smallint default 1,
 	prefix               smallint,
-	vk_id                text NOT NULL,
+	vk_id                text,
+	e_mail               text,
 	id_transaction       text,
 	UNIQUE (id, id_basis)
 	);
@@ -31,6 +32,7 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
   COMMENT ON COLUMN ${DB_TABLENAME}.status          IS 'Directory status (0 - deleted, 1 - saved)';
   COMMENT ON COLUMN ${DB_TABLENAME}.prefix          IS 'Prefix of DB';
   COMMENT ON COLUMN ${DB_TABLENAME}.vk_id           IS 'VK ID';
+  COMMENT ON COLUMN ${DB_TABLENAME}.e_mail          IS 'E-mail';
   COMMENT ON COLUMN ${DB_TABLENAME}.id_transaction  IS 'Transaction Id';
 
   insert into ${DB_TABLENAME}
@@ -41,6 +43,7 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
     status,
     prefix,
     vk_id,
+    e_mail,
     id_transaction
   ) values (
     'Administrator',
@@ -49,6 +52,7 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
     1,
     0,
     0,
+    '102146670+matveyakm@users.noreply.github.com',
     ''
   );
   commit;

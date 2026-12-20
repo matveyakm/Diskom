@@ -35,3 +35,4 @@
       - "traefik.http.services.api_ms_headcount_report.loadbalancer.server.port=8443" #
       - "traefik.http.routers.api_ms_headcount_report.entrypoints=websecure" # Слушаем только 443
       - "traefik.http.routers.api_ms_headcount_report.tls=true" # Включаем TLS снаружи
+      - "traefik.http.routers.api_ms_headcount_report.middlewares=forward-auth@file"

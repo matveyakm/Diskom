@@ -136,6 +136,23 @@
             },
             {
                 "Step": 2,
+                "method": "put",
+                "hide_in_preview": true,
+                "end_point": "document",
+                "filter":"id",
+                "map":
+                [
+                    {"ddate":"ddate"},
+                    {"dnumber":"dnumber"},
+                    {"note":"note"},
+                    {"status":2},
+                    {"id_user":1},
+                    {"prefix":"prefix"},
+                    {"id_transaction":"id_transaction"}
+                ]
+            },
+            {
+                "Step": 3,
                 "method": "post",
                 "end_point": "job_title_directory",
                 "map": [

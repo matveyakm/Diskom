@@ -34,3 +34,4 @@
       - "traefik.http.services.api_ms_reasons_for_the_dcs_disagreement.loadbalancer.server.port=8443"
       - "traefik.http.routers.api_ms_reasons_for_the_dcs_disagreement.entrypoints=websecure"
       - "traefik.http.routers.api_ms_reasons_for_the_dcs_disagreement.tls=true"
+      - "traefik.http.routers.api_ms_reasons_for_the_dcs_disagreement.middlewares=forward-auth@file"

@@ -10,14 +10,14 @@ import "time"
 // Отчёты берут «ФИО на дату T» как последнее fio сотрудника с ddate ≤ T.
 // endpoint — тип породившего документа (литерал из конфига пайплайна).
 type Object struct {
-	Id            int64     `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
-	DDate         time.Time `gorm:"column:ddate" json:"ddate"`
-	Endpoint      string    `gorm:"column:endpoint" json:"endpoint"`
-	IdDocument    int64     `gorm:"column:id_document" json:"id_document"`
-	IdEmployee    int64     `gorm:"column:id_employee" json:"id_employee"`
-	Delta         int64     `gorm:"column:delta" json:"delta"`
-	Balance       int64     `gorm:"column:balance" json:"balance"`
-	Fio           string    `gorm:"column:fio" json:"fio"`
+	Id         int64     `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
+	DDate      time.Time `gorm:"column:ddate" json:"ddate"`
+	Endpoint   string    `gorm:"column:endpoint" json:"endpoint"`
+	IdDocument int64     `gorm:"column:id_document" json:"id_document"`
+	IdEmployee int64     `gorm:"column:id_employee" json:"id_employee"`
+	Delta      int64     `gorm:"column:delta" json:"delta"`
+	Balance    int64     `gorm:"column:balance" json:"balance"`
+	Fio        string    `gorm:"column:fio" json:"fio"`
 	IdTransaction string    `gorm:"column:id_transaction" json:"id_transaction"`
 }
 

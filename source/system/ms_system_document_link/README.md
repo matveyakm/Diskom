@@ -24,9 +24,9 @@
 `shared/app` — generic CRUD на одну таблицу, его базовый роут конфликтует с `/api/document_link`.
 Поэтому используется только `shared/config` (и `shared/sys` для graceful shutdown); это осознанный one-off.
 
-Важно: one-off относится к **билдеру приложения**, а не к структуре кода. Вся связка
-(config → DB pool → `linkapi.New` → routes → sys) вынесена в `linkapi.Run()`, `main.go` — 7 строк;
-HTTP, SQL и валидация разложены по пакету `linkapi/`.
+Важно: one-off относится к **билдеру приложения**, а не к структуре кода. `main.go` — только
+связка (config → DB pool → `linkapi.New` → routes → sys) вынесена в `linkapi.Run()`, `main.go` — 7 строк;, а HTTP, SQL и валидация разложены
+по пакету `linkapi/`.
 
 Публичный контракт при переименовании сервиса не менялся: путь `/api/document_link`, таблицы
 `document_link`/`document_tree` и адрес из `DOCUMENT_LINK_URL` (статический IP) остаются прежними —
