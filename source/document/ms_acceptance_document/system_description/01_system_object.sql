@@ -251,7 +251,7 @@
                 [
                     {"id": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"acceptance_document","filter":"id"}
+                "compensate": {"method": "delete", "end_point": "acceptance_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -324,7 +324,7 @@
                 "FK": [
                     {"id_employee": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"employee_directory","filter":{"id_basis":"id"}}
+                "compensate": {"method": "delete", "end_point": "employee_directory", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -352,7 +352,7 @@
                         }
                     }
                 ],
-                "compensate": {"method":"delete","end_point":"employee_data_ledger","filter":{"id_document":"id"}}
+                "compensate": {"method": "delete", "end_point": "employee_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 5,

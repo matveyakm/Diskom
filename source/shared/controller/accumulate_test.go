@@ -72,6 +72,29 @@ func TestExtractAccumulateDelta(t *testing.T) {
 	}
 }
 
+func TestRejectAccumulateBalance(t *testing.T) {
+	spec := accumulateSpec{balance: "balance", delta: "delta", order: "id"}
+	// Обычное создание без balance — ок.
+	if err := rejectAccumulateBalance(map[string]any{"delta": float64(1)}, spec); err != nil {
+		t.Fatalf("no balance: %v", err)
+	}
+	// Обычное создание с balance, но без id — 400.
+	if err := rejectAccumulateBalance(map[string]any{"delta": float64(1), "balance": float64(5)}, spec); err == nil {
+		t.Fatal("balance without id accepted, want reject")
+	}
+	// Нулевой/отрицательный id — всё ещё не восстановление.
+	if err := rejectAccumulateBalance(map[string]any{"delta": float64(1), "balance": float64(5), "id": float64(0)}, spec); err == nil {
+		t.Fatal("balance with zero id accepted, want reject")
+	}
+	// Восстановление строки из снимка: явный положительный id — balance можно.
+	if err := rejectAccumulateBalance(map[string]any{"id": float64(7), "delta": float64(1), "balance": float64(5)}, spec); err != nil {
+		t.Fatalf("restore row with id rejected: %v", err)
+	}
+	if err := rejectAccumulateBalance(map[string]any{"id": "12", "delta": float64(-1), "balance": float64(5)}, spec); err != nil {
+		t.Fatalf("restore row with string id rejected: %v", err)
+	}
+}
+
 func TestAccumulateSpecNoHardcode(t *testing.T) {
 	// Механизм обязан работать с любыми именами: в коде нет balance/delta.
 	spec, good := parseAccumulateSpec("rest_sum:shift:posted_at")

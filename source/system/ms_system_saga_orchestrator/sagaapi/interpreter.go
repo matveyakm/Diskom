@@ -296,14 +296,21 @@ func sortSteps(steps []Step) []Step {
 }
 
 type runner struct {
-	api       *API
-	req       SagaRequest
-	steps     []Step
-	sagaID    string
-	ctx       map[string]any
-	snapshots []map[string]any
-	responses []any
-	deleted   [][]map[string]any
+	api         *API
+	req         SagaRequest
+	steps       []Step
+	sagaID      string
+	ctx         map[string]any
+	snapshots   []map[string]any
+	responses   []any
+	deleted     [][]map[string]any
+	failureKind string
+	failedStep  string
+	// failedAt — индекс упавшего шага (-1, пока падения не было).
+	failedAt int
+	// Неизвестный исход POST: сирота возможна, откат честно неполный,
+	// пока компенсация упавшего шага по ключу саги не прошла успешно.
+	rollbackIncomplete bool
 }
 
 func newRunner(api *API, req SagaRequest, sagaID string) *runner {
@@ -316,6 +323,44 @@ func newRunner(api *API, req SagaRequest, sagaID string) *runner {
 		snapshots: make([]map[string]any, len(steps)),
 		responses: make([]any, len(steps)),
 		deleted:   make([][]map[string]any, len(steps)),
+		failedAt:  -1,
+	}
+}
+
+// hasExplicitMapping сообщает, что шаг задаёт тело явным map/fields, а не
+// копией всего контекста (та же развилка, что в buildBody).
+func hasExplicitMapping(raw any) bool {
+	switch raw.(type) {
+	case []any, map[string]any:
+		return true
+	}
+	return false
+}
+
+// shapeBody применяет правила саги к телу шага после buildBody:
+//   - POST всегда несёт ключ саги в id_transaction (по нему приёмник
+//     идемпотентен, а компенсация удаляет созданную строку);
+//   - PUT, собранный копией всего контекста, не перезаписывает ключ строки
+//     на id текущей саги — строка сохраняет ключ создания.
+func shapeBody(body map[string]any, step Step, sagaID string) {
+	switch step.Method {
+	case "post":
+		// POST всегда несёт ключ ТЕКУЩЕЙ саги. Не доверяем значению из map/ctx:
+		// GET-FK или старые поля строки могли принести ключ прошлой операции,
+		// тогда компенсация по ?id_transaction=<saga_id> не найдёт строку.
+		body["id_transaction"] = sagaID
+	case "put":
+		if !hasExplicitMapping(step.Map) {
+			delete(body, "id_transaction")
+		}
+	}
+}
+
+// markStep пишет статус шага в журнал и логирует сбой записи (не глотаем
+// ошибку БД молча: иначе сага продолжает идти без достоверного журнала).
+func (r *runner) markStep(sagaID string, stepNo int, status string, request, response, before any) {
+	if err := r.api.markStep(sagaID, stepNo, status, request, response, before); err != nil {
+		log.Printf("[saga] %s: mark step %d %s: %v", sagaID, stepNo, status, err)
 	}
 }
 
@@ -336,35 +381,43 @@ func (r *runner) run(ctx context.Context) SagaResult {
 	for i, step := range r.steps {
 		r.snapshots[i] = cloneMap(r.ctx)
 		if !checkConditions(step.Conditions, r.ctx) {
-			_ = r.api.markStep(r.sagaID, step.stepNo(), stepSkipped, nil, nil, r.snapshots[i])
+			r.markStep(r.sagaID, step.stepNo(), stepSkipped, nil, nil, r.snapshots[i])
 			continue
 		}
 		params, _, skip := buildQueryAndFilter(step, r.ctx)
 		if skip {
-			_ = r.api.markStep(r.sagaID, step.stepNo(), stepSkipped, nil, nil, r.snapshots[i])
+			r.markStep(r.sagaID, step.stepNo(), stepSkipped, nil, nil, r.snapshots[i])
 			continue
 		}
 		body := buildBody(step, r.ctx)
+		shapeBody(body, step, r.sagaID)
 		if step.Method == "post" && r.injectBasis(step) {
 			addBasisToBody(body, r.ctx)
 		}
-		retries := 2
+		retries := 1
 		if step.Method == "post" {
 			retries = 0
 		}
-		// Перед удалением снимаем удаляемые строки: DELETE отдаёт 204 без тела,
-		// а компенсации надо их восстановить. Снимок уезжает в журнал шага.
-		if step.Method == "delete" {
-			if snap, snapErr := r.api.caller.call(ctx, http.MethodGet, step.EndPoint, r.req.DocumentEndpoint, params, nil, 2); snapErr == nil {
-				r.deleted[i] = extractRows(snap)
-			}
-		}
 		requestLog := map[string]any{"body": body, "query": params}
+		// Перед удалением снимаем ВСЕ удаляемые строки: DELETE отдаёт 204 без
+		// тела, а компенсации надо их восстановить. Бэкенд по умолчанию отдаёт
+		// 20 строк, поэтому snapshotRows ходит по страницам. Не смогли снять —
+		// не удаляем: иначе откат молча объявит «всё отменено» при потере данных.
+		if step.Method == "delete" {
+			rows, snapErr := r.api.caller.snapshotRows(ctx, step.EndPoint, r.req.DocumentEndpoint, params)
+			if snapErr != nil {
+				fail := &stepError{
+					Message: fmt.Sprintf("cannot snapshot rows of service %s before delete", step.EndPoint),
+					Detail:  detailOf(snapErr),
+					Kind:    kindOf(snapErr),
+				}
+				return r.failStep(ctx, i, step, requestLog, fail)
+			}
+			r.deleted[i] = rows
+		}
 		resp, err := r.api.caller.call(ctx, strings.ToUpper(step.Method), step.EndPoint, r.req.DocumentEndpoint, params, body, retries)
 		if err != nil {
-			_ = r.api.markStep(r.sagaID, step.stepNo(), stepFailed, requestLog,
-				map[string]any{"error": err.Error()}, r.snapshots[i])
-			return r.compensate(ctx, i, err)
+			return r.failStep(ctx, i, step, requestLog, err)
 		}
 		r.responses[i] = resp
 		record := firstRecordOf(resp)
@@ -384,13 +437,20 @@ func (r *runner) run(ctx context.Context) SagaResult {
 			}
 		}
 		r.ctx = applyDefaults(r.ctx, r.ctx, r.req.Fields)
+		// id_transaction — системный ключ текущей саги: GET-запись/старый FK
+		// могли принести ключ прошлой операции, не даём ему «протухнуть».
+		r.ctx["id_transaction"] = r.sagaID
 		stepResponse := resp
 		if step.Method == "delete" {
 			stepResponse = map[string]any{"deleted": r.deleted[i]}
 		}
-		_ = r.api.markStep(r.sagaID, step.stepNo(), stepDone, requestLog, stepResponse, r.snapshots[i])
+		r.markStep(r.sagaID, step.stepNo(), stepDone, requestLog, stepResponse, r.snapshots[i])
 	}
-	_ = r.api.finishSaga(r.sagaID, statusCompleted, "")
+	if err := r.api.finishSaga(r.sagaID, sagaOutcome{
+		Status: statusCompleted, Context: r.ctx,
+	}); err != nil {
+		log.Printf("[saga] %s: finish completed: %v", r.sagaID, err)
+	}
 	res, err := r.api.result(r.sagaID, r.ctx)
 	if err != nil {
 		log.Printf("[saga] %s: build result: %v", r.sagaID, err)
@@ -398,20 +458,63 @@ func (r *runner) run(ctx context.Context) SagaResult {
 	return res
 }
 
-// compensate откатывает уже выполненные шаги в обратном порядке.
-func (r *runner) compensate(ctx context.Context, failedAt int, cause error) SagaResult {
-	return r.compensateFrom(ctx, buildCompensationPlan(failedAt), cause)
+// compensationPlanForFailure решает, какие шаги откатывать при падении шага
+// failedAt. Обычно это failedAt-1 … 0. Исключение — POST с неизвестным
+// исходом (сервис не ответил / таймаут): запись могла быть создана, поэтому
+// пробуем компенсацию самого упавшего шага. Откат считается полным, только
+// если эта компенсация реально прошла (см. compensateFrom); иначе сага
+// честно уходит в failed + «incomplete rollback».
+func compensationPlanForFailure(failedAt int, step Step, err error) ([]int, bool) {
+	plan := buildCompensationPlan(failedAt)
+	// Неизвестный исход бывает у любой изменяющей операции: PUT мог изменить,
+	// DELETE мог удалить. GET побочных эффектов не имеет.
+	unknown := step.Method != "get" && kindOf(err) == "unavailable"
+	if unknown && step.Compensate != nil {
+		plan = append([]int{failedAt}, plan...)
+	}
+	return plan, unknown
+}
+
+// rollbackOutcome решает финальный статус отката и текст ошибки.
+// incomplete rollback громкий; неизвестный исход POST (rollbackIncomplete)
+// прощается только если компенсация упавшего шага реально прошла.
+func rollbackOutcome(complete, rollbackIncomplete, failedResolved bool, causeMsg string) (string, string) {
+	if !complete || (rollbackIncomplete && !failedResolved) {
+		return statusFailed, "incomplete rollback: " + causeMsg
+	}
+	return statusCompensated, causeMsg
+}
+
+// failStep журналирует падение и уводит сагу в компенсацию.
+func (r *runner) failStep(ctx context.Context, i int, step Step, requestLog map[string]any, err error) SagaResult {
+	r.failureKind = kindOf(err)
+	r.failedStep = step.EndPoint
+	r.failedAt = i
+	resp := map[string]any{"error": detailOf(err)}
+	if step.Method == "delete" && len(r.deleted[i]) > 0 {
+		// Снимок удаляемых строк переживает падение и рестарт: иначе recovery
+		// не сможет восстановить строки упавшего с неизвестным исходом DELETE.
+		resp["deleted"] = r.deleted[i]
+	}
+	r.markStep(r.sagaID, step.stepNo(), stepFailed, requestLog, resp, r.snapshots[i])
+	plan, incomplete := compensationPlanForFailure(i, step, err)
+	r.rollbackIncomplete = incomplete
+	return r.compensateFrom(ctx, plan, err)
 }
 
 func (r *runner) compensateFrom(ctx context.Context, plan []int, cause error) SagaResult {
 	complete := true
+	// rollbackIncomplete: неизвестный исход упавшего изменяющего шага или
+	// шаг recovery, который мог что-то сделать без снимка. Перестаёт быть
+	// «неполным» только после успешной компенсации конкретного failedAt.
+	failedResolved := !r.rollbackIncomplete
 	for _, i := range plan {
 		step := r.steps[i]
 		if step.Compensate == nil {
 			if step.Method != "get" {
 				complete = false
 				log.Printf("[saga] %s: step %d has no compensate", r.sagaID, step.stepNo())
-				_ = r.api.markStep(r.sagaID, step.stepNo(), stepCompensationFailed, nil, nil, nil)
+				r.markStep(r.sagaID, step.stepNo(), stepCompensationFailed, nil, nil, nil)
 			}
 			continue
 		}
@@ -422,18 +525,34 @@ func (r *runner) compensateFrom(ctx context.Context, plan []int, cause error) Sa
 				rows = restoredRows(r.responses[i])
 			}
 			restored := true
+			var restoreErrs []string
 			for _, row := range rows {
 				if _, err := r.api.caller.call(ctx, http.MethodPost, cand.EndPoint, r.req.DocumentEndpoint, nil, row, 0); err != nil {
 					restored = false
-					log.Printf("[saga] %s: step %d restore failed: %v", r.sagaID, step.stepNo(), err)
+					restoreErrs = append(restoreErrs, detailOf(err))
+					log.Printf("[saga] %s: step %d restore failed: %s", r.sagaID, step.stepNo(), detailOf(err))
 				}
 			}
 			st := stepCompensated
+			var resp any
 			if !restored {
 				st = stepCompensationFailed
 				complete = false
+				// Сохраняем и снимок, и причину: иначе по журналу не понять,
+				// почему строки не вернулись (deleted + error, как у упавшего DELETE).
+				resp = map[string]any{"deleted": rows, "error": strings.Join(restoreErrs, "; ")}
+			} else if i == r.failedAt {
+				// Упавший DELETE с неизвестным исходом успешно восстановлен
+				// из снимка: откат этого шага доказан, «неполным» не считается.
+				failedResolved = true
 			}
-			_ = r.api.markStep(r.sagaID, step.stepNo(), st, map[string]any{"restored": rows}, nil, nil)
+			request := map[string]any{"restored": rows}
+			if len(rows) == 0 {
+				// Явно журналируем no-op: снимок пуст — удалять было нечего,
+				// восстанавливать тоже нечего.
+				request["note"] = "no rows to restore"
+			}
+			r.markStep(r.sagaID, step.stepNo(), st, request, resp, nil)
 			continue
 		}
 		cctx := cloneMap(r.snapshots[i])
@@ -448,31 +567,46 @@ func (r *runner) compensateFrom(ctx context.Context, plan []int, cause error) Sa
 		cStep := *step.Compensate
 		params, _, skip := buildQueryAndFilter(cStep, cctx)
 		if skip {
+			// Шаг был выполнен, но компенсация не смогла найти цель (фильтр
+			// не резолвится) — это НЕ успешный откат: честно помечаем
+			// compensation_failed и делаем итог неполным.
+			complete = false
+			log.Printf("[saga] %s: step %d compensation filter resolved to nothing", r.sagaID, step.stepNo())
+			r.markStep(r.sagaID, step.stepNo(), stepCompensationFailed,
+				map[string]any{"reason": "compensation filter resolved to nothing"}, nil, nil)
 			continue
 		}
 		body := buildBody(cStep, cctx)
-		_, err := r.api.caller.call(ctx, strings.ToUpper(cStep.Method), cStep.EndPoint, r.req.DocumentEndpoint, params, body, 2)
+		_, err := r.api.caller.call(ctx, strings.ToUpper(cStep.Method), cStep.EndPoint, r.req.DocumentEndpoint, params, body, 1)
 		if err != nil {
 			complete = false
-			log.Printf("[saga] %s: step %d compensation failed: %v", r.sagaID, step.stepNo(), err)
-			_ = r.api.markStep(r.sagaID, step.stepNo(), stepCompensationFailed,
-				map[string]any{"body": body, "query": params}, map[string]any{"error": err.Error()}, nil)
+			log.Printf("[saga] %s: step %d compensation failed: %s", r.sagaID, step.stepNo(), detailOf(err))
+			r.markStep(r.sagaID, step.stepNo(), stepCompensationFailed,
+				map[string]any{"body": body, "query": params}, map[string]any{"error": detailOf(err)}, nil)
 			continue
 		}
-		_ = r.api.markStep(r.sagaID, step.stepNo(), stepCompensated,
+		r.markStep(r.sagaID, step.stepNo(), stepCompensated,
 			map[string]any{"body": body, "query": params}, nil, nil)
+		if i == r.failedAt {
+			failedResolved = true
+		}
 	}
 
-	status := statusCompensated
-	msg := cause.Error()
-	if !complete {
-		status = statusFailed
-		msg = "incomplete rollback: " + msg
+	status, msg := rollbackOutcome(complete, r.rollbackIncomplete, failedResolved, cause.Error())
+	if err := r.api.finishSaga(r.sagaID, sagaOutcome{
+		Status: status, ErrText: msg, FailureKind: r.failureKind, FailedStep: r.failedStep,
+	}); err != nil {
+		log.Printf("[saga] %s: finish %s: %v", r.sagaID, status, err)
 	}
-	_ = r.api.finishSaga(r.sagaID, status, msg)
 	res, err := r.api.result(r.sagaID, nil)
 	if err != nil {
 		log.Printf("[saga] %s: build result: %v", r.sagaID, err)
+	}
+	res.FailureKind = r.failureKind
+	// Компенсация упавшего шага перезаписывает его статус в журнале,
+	// но ответ должен называть реально упавший сервис.
+	if r.failedStep != "" {
+		res.FailedStep = r.failedStep
 	}
 	return res
 }

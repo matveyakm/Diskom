@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "id_committee", "label": "Комитет", "hidden": false, "end_point": "organization_directory" }
@@ -145,7 +145,7 @@
                 [
                     {"id": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"symbolism_document","filter":"id"}
+                "compensate": {"method": "delete", "end_point": "symbolism_document", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 2,
@@ -242,7 +242,7 @@
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
                 ],
-                "compensate": {"method":"delete","end_point":"symbolism_data_ledger","filter":{"id_document":"id"}}
+                "compensate": {"method": "delete", "end_point": "symbolism_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -274,8 +274,7 @@
             "step": 2,
             "method": "delete",
             "end_point": "symbolism_document/files",
-            "filter": "id_document",
-            "compensate": {"method":"post","end_point":"symbolism_document/files"}
+            "filter": "id_document"
         },
         {
             "step": 3,

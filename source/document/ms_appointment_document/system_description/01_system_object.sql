@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status"},
+        { "field": "status", "label": "Статус", "type": "status"},
         { "field": "ddate", "label": "Дата"},
         { "field": "dnumber", "label": "Номер"},
         { "field": "note", "label": "Примечание"},
@@ -80,7 +80,7 @@
                 [
                     {"id": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"appointment_document","filter":"id"}
+                "compensate": {"method": "delete", "end_point": "appointment_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -99,7 +99,7 @@
                 [
                     {"status": 1}
                 ],
-                "compensate": {"method":"delete","end_point":"appointment_document","filter":"id"}
+                "compensate": {"method": "delete", "end_point": "appointment_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -149,7 +149,7 @@
                     {"prefix":                 "prefix"},
                     {"id_transaction":         "id_transaction"}
                 ],
-                "compensate": {"method":"delete","end_point":"staff_placement_ledger","filter":{"id_document":"id"}}
+                "compensate": {"method": "delete", "end_point": "staff_placement_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 4,

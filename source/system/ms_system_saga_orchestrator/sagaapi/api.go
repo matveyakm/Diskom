@@ -1,7 +1,9 @@
 // Package sagaapi — HTTP-слой оркестратора Saga.
 //
-// Оркестратор не знает имён сущностей, полей и типов операций: он исполняет
-// конфиг шагов целиком по данным (философия «поведение — в данных»).
+// Оркестратор исполняет конфиг шагов по данным (философия «поведение — в
+// данных») и не знает конкретных сущностей конфигурации. Системные конвенции,
+// которые он всё же разделяет (id_transaction, пара основания, шапка document,
+// now()/CONCAT), перечислены в README и devlog/implementation/saga.md.
 package sagaapi
 
 import (
@@ -24,6 +26,10 @@ const (
 	stepFailed             = "failed"
 	stepCompensated        = "compensated"
 	stepCompensationFailed = "compensation_failed"
+
+	// failureKindRecovery — сагу добила не шаговая ошибка, а recovery после
+	// рестарта оркестратора; фронт показывает это отдельным текстом.
+	failureKindRecovery = "recovery"
 )
 
 // Step — один шаг пайплайна. Те же поля, что и ProcessingStep во фронте,
@@ -78,12 +84,14 @@ type StepResult struct {
 
 // SagaResult — финальный ответ POST и содержимое GET.
 type SagaResult struct {
-	SagaID  string         `json:"saga_id"`
-	Kind    string         `json:"kind"`
-	Status  string         `json:"status"`
-	Error   string         `json:"error,omitempty"`
-	Context map[string]any `json:"context,omitempty"`
-	Steps   []StepResult   `json:"steps"`
+	SagaID      string         `json:"saga_id"`
+	Kind        string         `json:"kind"`
+	Status      string         `json:"status"`
+	Error       string         `json:"error,omitempty"`
+	FailedStep  string         `json:"failed_step,omitempty"`
+	FailureKind string         `json:"failure_kind,omitempty"`
+	Context     map[string]any `json:"context,omitempty"`
+	Steps       []StepResult   `json:"steps"`
 }
 
 // API — состояние HTTP-слоя: БД журнала саг и конфиг адресации сервисов.

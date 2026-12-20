@@ -12,7 +12,12 @@ import (
 )
 
 var (
-	reEndpoint = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+	// reRef — имя сервиса (первый сегмент end_point), без путей.
+	reRef = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+	// reEndpoint — end_point шага: файловые роуты ходят как "<ref>/files"
+	// (shared/app регистрирует /api/<ref>/files), поэтому один сегмент пути
+	// разрешён. Больше одного сегмента и мусор в пути — запрещены.
+	reEndpoint = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}(/[A-Za-z][A-Za-z0-9_]{0,63})?$`)
 	reSagaID   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 )
 
@@ -45,7 +50,7 @@ func newSagaID() (string, error) {
 // validateSagaRequest — fail-closed на своём синтаксисе конфига.
 func validateSagaRequest(req *SagaRequest) error {
 	req.Kind = strings.TrimSpace(req.Kind)
-	if !reEndpoint.MatchString(req.Kind) {
+	if !reRef.MatchString(req.Kind) {
 		return errors.New("invalid kind")
 	}
 	if req.SagaID != "" && !reSagaID.MatchString(req.SagaID) {
@@ -57,11 +62,21 @@ func validateSagaRequest(req *SagaRequest) error {
 	if len(req.Steps) > maxSteps {
 		return fmt.Errorf("too many steps (max %d)", maxSteps)
 	}
-	if req.DocumentEndpoint != "" && !reEndpoint.MatchString(req.DocumentEndpoint) {
+	if req.DocumentEndpoint != "" && !reRef.MatchString(req.DocumentEndpoint) {
 		return errors.New("invalid document_endpoint")
 	}
+	seenSteps := make(map[int]bool, len(req.Steps))
+	postEndpoints := make(map[string]bool)
 	for i := range req.Steps {
 		s := &req.Steps[i]
+		no := s.stepNo()
+		if no <= 0 {
+			return fmt.Errorf("step %d: invalid step number", i+1)
+		}
+		if seenSteps[no] {
+			return fmt.Errorf("duplicate step number %d", no)
+		}
+		seenSteps[no] = true
 		s.Method = strings.ToLower(strings.TrimSpace(s.Method))
 		if s.Method == "" {
 			s.Method = "get"
@@ -75,6 +90,14 @@ func validateSagaRequest(req *SagaRequest) error {
 		}
 		if err := validateCompensate(s.Compensate); err != nil {
 			return fmt.Errorf("step %d: %w", i+1, err)
+		}
+		if s.Method == "post" {
+			// Ключ идемпотентности один на сагу (id_transaction = saga_id):
+			// два POST в один endpoint означали бы «повтор» вместо новой строки.
+			if postEndpoints[s.EndPoint] {
+				return fmt.Errorf("step %d: duplicate POST end_point %s", i+1, s.EndPoint)
+			}
+			postEndpoints[s.EndPoint] = true
 		}
 	}
 	return nil

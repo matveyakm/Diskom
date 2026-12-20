@@ -186,12 +186,17 @@ func accumulateEntityID(entity any) (int64, bool) {
 }
 
 // rejectAccumulateBalance — 400, если тело явно прислало balance.
-// Единственный вход при включённом механизме — дельта.
+// Единственный вход при включённом механизме — дельта. Исключение —
+// восстановление удалённой строки из снимка компенсации: там есть явный
+// положительный id, а balance всё равно пересчитается recompute-ом.
 func rejectAccumulateBalance(sent map[string]any, spec accumulateSpec) error {
-	if _, has := sent[spec.balance]; has {
-		return fmt.Errorf("%q is server-computed, send %q instead", spec.balance, spec.delta)
+	if _, has := sent[spec.balance]; !has {
+		return nil
 	}
-	return nil
+	if _, ok := dnumberID(sent["id"]); ok {
+		return nil
+	}
+	return fmt.Errorf("%q is server-computed, send %q instead", spec.balance, spec.delta)
 }
 
 // createAccumulated — POST при заданном ACCUMULATE: тело нужно и картой
@@ -228,10 +233,31 @@ func (r *CRUDRepository[T]) createAccumulated(w http.ResponseWriter, req *http.R
 		return
 	}
 
+	// Идемпотентность повтора POST (env IDEMPOTENCY_COLUMN; без него — как раньше):
+	// та же дельта по тому же ключу не применяется дважды, отдаём прежнюю строку.
+	idemCol, idemErr := idempotencyColumn()
+	if idemErr != nil {
+		r.writeError(w, "Invalid IDEMPOTENCY_COLUMN configuration: "+idemErr.Error(), http.StatusInternalServerError)
+		return
+	}
+
 	tx := r.db.Begin()
 	if tx.Error != nil {
 		r.writeError(w, "Failed to start transaction", http.StatusInternalServerError)
 		return
+	}
+	if idemCol != "" {
+		existing, found, ierr := r.idempotentHit(tx, idemCol, &entity)
+		if ierr != nil {
+			tx.Rollback()
+			r.writeError(w, "Failed to check idempotency key: "+ierr.Error(), http.StatusInternalServerError)
+			return
+		}
+		if found {
+			tx.Rollback()
+			r.writeJSONResponse(w, existing, http.StatusOK)
+			return
+		}
 	}
 	if err := lockAccumulateScope(tx, r.tableName); err != nil {
 		tx.Rollback()

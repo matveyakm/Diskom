@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "note", "label": "Примечание", "hidden": false },
@@ -84,7 +84,7 @@
                 [
                     {"id": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"create_counterparty_document","filter":"id"}
+                "compensate": {"method": "delete", "end_point": "create_counterparty_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -152,7 +152,7 @@
                 "FK": [
                     {"id_counterparty": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"counterparty_directory","filter":{"id_basis":"id"}}
+                "compensate": {"method": "delete", "end_point": "counterparty_directory", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -175,7 +175,7 @@
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
                 ],
-                "compensate": {"method":"delete","end_point":"counterparty_data_ledger","filter":{"id_document":"id"}}
+                "compensate": {"method": "delete", "end_point": "counterparty_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 4,

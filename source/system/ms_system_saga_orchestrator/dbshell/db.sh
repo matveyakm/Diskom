@@ -17,6 +17,9 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
     status       text NOT NULL,
     payload      jsonb NOT NULL DEFAULT '{}'::jsonb,
     error        text NOT NULL DEFAULT '',
+    failure_kind text NOT NULL DEFAULT '',
+    failed_step  text NOT NULL DEFAULT '',
+    context      jsonb NOT NULL DEFAULT '{}'::jsonb,
     claimed_at   timestamptz,
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now()

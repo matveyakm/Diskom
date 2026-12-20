@@ -34,8 +34,15 @@ func TestValidateSagaRequest(t *testing.T) {
 		}, "too many steps"},
 		{"bad method", func(r *SagaRequest) { r.Steps[0].Method = "patch" }, "invalid method"},
 		{"bad endpoint", func(r *SagaRequest) { r.Steps[0].EndPoint = "1bad" }, "invalid end_point"},
+		{"files path endpoint", func(r *SagaRequest) { r.Steps[0].EndPoint = "symbolism_document/files" }, ""},
+		{"nested path rejected", func(r *SagaRequest) { r.Steps[0].EndPoint = "a/b/c" }, "invalid end_point"},
 		{"bad saga_id", func(r *SagaRequest) { r.SagaID = "bad id!" }, "invalid saga_id"},
 		{"bad document_endpoint", func(r *SagaRequest) { r.DocumentEndpoint = "1bad" }, "invalid document_endpoint"},
+		{"duplicate step number", func(r *SagaRequest) { r.Steps[1].Step = 1 }, "duplicate step number"},
+		{"missing step number", func(r *SagaRequest) { r.Steps[1].Step = 0 }, "invalid step number"},
+		{"duplicate POST end_point", func(r *SagaRequest) {
+			r.Steps = append(r.Steps, Step{Step: 3, Method: "post", EndPoint: "organization_directory"})
+		}, "duplicate POST end_point"},
 		{"default method get", func(r *SagaRequest) { r.Steps[0].Method = "" }, ""},
 		{"nested compensate", func(r *SagaRequest) {
 			r.Steps[0].Compensate = &Step{Method: "delete", EndPoint: "document", Compensate: &Step{}}

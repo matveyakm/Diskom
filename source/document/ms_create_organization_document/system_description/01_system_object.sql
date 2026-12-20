@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "note", "label": "Примечание", "hidden": false },
@@ -74,7 +74,7 @@
                 [
                     {"id": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"create_organization_document","filter":"id"}
+                "compensate": {"method": "delete", "end_point": "create_organization_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -140,11 +140,7 @@
                     {"id_organization": "id"}
                 ],
                 "compensate":
-                {
-                    "method": "delete",
-                    "end_point": "organization_directory",
-                    "filter": {"id_basis": "id"}
-                }
+                {"method": "delete", "end_point": "organization_directory", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -160,11 +156,7 @@
                     {"id_transaction":   "id_transaction"}
                 ],
                 "compensate":
-                {
-                    "method": "delete",
-                    "end_point": "organization_data_ledger",
-                    "filter": {"id_document": "id"}
-                }
+                {"method": "delete", "end_point": "organization_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 4,

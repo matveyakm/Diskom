@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "date_from", "label": "Дата с", "hidden": false },
@@ -137,7 +137,7 @@
                 [
                     {"id": "id"}
                 ],
-                "compensate": {"method":"delete","end_point":"headcount_report","filter":"id"}
+                "compensate": {"method": "delete", "end_point": "headcount_report", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',

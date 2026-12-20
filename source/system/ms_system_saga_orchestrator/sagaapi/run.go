@@ -20,6 +20,10 @@ func Run() {
 	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
+	retention, err := sagaRetention()
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
 
 	dsn := fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
@@ -56,5 +60,6 @@ func Run() {
 	}
 	log.Printf("saga_orchestrator listening on :%d", cfg.Server.Port)
 	api.StartRecovery()
+	api.StartCleanup(retention)
 	sys.CreateSysHandlers(server)
 }
