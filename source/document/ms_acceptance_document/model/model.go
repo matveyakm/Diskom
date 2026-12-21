@@ -25,7 +25,7 @@ type Object struct {
 	LastAccusative   string    `gorm:"column:last_accusative" json:"last_accusative"`
 	MiddleAccusative string    `gorm:"column:middle_accusative" json:"middle_accusative"`
 	VkId             string    `gorm:"column:vk_id" json:"vk_id"`
-	TransactionId    string    `gorm:"column:id_transaction" json:"transaction_id"`
+	TransactionId    string    `gorm:"column:id_transaction" json:"id_transaction"`
 }
 
 func (o *Object) GetID() int64 {

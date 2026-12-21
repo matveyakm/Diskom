@@ -25,7 +25,7 @@
 Поэтому используется только `shared/config` (и `shared/sys` для graceful shutdown); это осознанный one-off.
 
 Важно: one-off относится к **билдеру приложения**, а не к структуре кода. `main.go` — только
-связка (config → DB pool → `linkapi.New` → routes → sys), а HTTP, SQL и валидация разложены
+связка (config → DB pool → `linkapi.New` → routes → sys) вынесена в `linkapi.Run()`, `main.go` — 7 строк;, а HTTP, SQL и валидация разложены
 по пакету `linkapi/`.
 
 Публичный контракт при переименовании сервиса не менялся: путь `/api/document_link`, таблицы

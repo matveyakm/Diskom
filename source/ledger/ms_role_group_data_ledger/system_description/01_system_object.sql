@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "id_document", "label": "Документ", "end_point": "document_directory"},
+        { "field": "id_document", "label": "Документ" },
         { "field": "ddate", "label": "Дата"},
         { "field": "name", "label": "Наименование"},
         { "field": "id_role_group", "label": "Ролевая группа"},

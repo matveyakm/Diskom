@@ -25,6 +25,7 @@ use (
 	./document/ms_role_formation_document
 	./document/ms_role_group_formation_document
 	./system/ms_system_document_link
+	./system/ms_system_saga_orchestrator
 	./document/ms_employee_change_document
 	./document/ms_position_removal_document
 	./document/ms_symbolism_document

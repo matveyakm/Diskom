@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "note", "label": "Примечание", "hidden": false },
@@ -73,7 +73,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "create_regulations_clauses_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -92,7 +93,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"create_regulations_clauses_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -136,7 +138,8 @@
                 ],
                 "FK": [
                     {"id_regulations_clauses": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "regulations_clauses_directory", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -150,7 +153,8 @@
                     {"name":                    "name"},
                     {"prefix":                  "prefix"},
                     {"id_transaction":          "id_transaction"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "regulations_clauses_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 4,
@@ -160,7 +164,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"create_regulations_clauses_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -179,21 +184,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "regulations_clauses_data_ledger",
-            "map": [
-                {"id_document": "id"}
-            ]
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"regulations_clauses_data_ledger"}
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "regulations_clauses_directory",
-            "filter": {"id": "id_regulations_clauses"},
-            "map": [
-                {"status": 0}
-            ],
+            "filter": "id_regulations_clauses",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"regulations_clauses_directory","filter":"id_regulations_clauses","map":{"status":"status"}}
         },
         {
             "step": 4,
@@ -203,7 +205,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"create_regulations_clauses_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

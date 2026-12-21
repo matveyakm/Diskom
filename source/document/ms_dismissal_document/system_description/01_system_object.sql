@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status"},
+        { "field": "status", "label": "Статус", "type": "status"},
         { "field": "ddate", "label": "Дата"},
         { "field": "dnumber", "label": "Номер"},
         { "field": "note", "label": "Примечание"},
@@ -77,7 +77,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "dismissal_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -96,7 +97,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"dismissal_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -139,7 +141,8 @@
                 "filter": {"id_document": "id"},
                 "query": {
                     "endpoint": "dismissal_document"
-                }
+                },
+                "compensate": {"method":"post","end_point":"employee_data_ledger"}
             },
             {
                 "Step": 3,
@@ -151,7 +154,8 @@
                     {"id_document":      "id"},
                     {"ddate":            "ddate"},
                     {"id_employee":      "id_employee"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "employee_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 4,
@@ -161,7 +165,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"dismissal_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -188,7 +193,8 @@
             "filter": "id_document",
             "query": {
                 "endpoint": "dismissal_document"
-            }
+            },
+            "compensate": {"method":"post","end_point":"staff_placement_ledger"}
         },
         {
             "step": 3,
@@ -197,7 +203,8 @@
             "filter": "id_document",
             "query": {
                 "endpoint": "dismissal_document"
-            }
+            },
+            "compensate": {"method":"post","end_point":"employee_data_ledger"}
         },
         {
             "step": 4,
@@ -207,7 +214,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"dismissal_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "date_from", "label": "Дата с", "hidden": false },
@@ -136,7 +136,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "career_report", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -155,7 +156,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"career_report","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -182,7 +184,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"career_report","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -207,7 +210,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"career_report","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

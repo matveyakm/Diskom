@@ -17,7 +17,7 @@ const TablePage = () => {
 };
 
 const TableView = ({docName}: { docName: string | undefined }) => {
-    const {data: menuData, isLoading: isMenuLoading, isError: isMenuError} = useMenuData();
+    const {data: menuData, isLoading: menuLoading} = useMenuData();
 
     const tableMeta = useMemo(
         () => menuData?.find(item => item.ref === docName),
@@ -91,7 +91,7 @@ const TableView = ({docName}: { docName: string | undefined }) => {
         document.title = tableMeta?.table_title || "Просмотр таблицы";
     }, [tableMeta?.table_title]);
 
-    if (isMenuLoading || isLoading) {
+    if (menuLoading || isLoading) {
         return (
             <div className={styles.wrapper}>
                 <div className={styles.loader}>

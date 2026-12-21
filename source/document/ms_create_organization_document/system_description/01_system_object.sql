@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "note", "label": "Примечание", "hidden": false },
@@ -73,7 +73,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "create_organization_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -92,7 +93,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"create_organization_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -136,7 +138,9 @@
                 ],
                 "FK": [
                     {"id_organization": "id"}
-                ]
+                ],
+                "compensate":
+                {"method": "delete", "end_point": "organization_directory", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -150,7 +154,9 @@
                     {"name":             "name"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
-                ]
+                ],
+                "compensate":
+                {"method": "delete", "end_point": "organization_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 4,
@@ -160,6 +166,13 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
+                },
+                "compensate":
+                {
+                    "method": "put",
+                    "end_point": "create_organization_document",
+                    "filter": "id",
+                    "map": {"status": 1}
                 }
             }
         ]
@@ -179,7 +192,8 @@
             "step": 2,
             "method": "delete",
             "end_point": "organization_data_ledger",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"organization_data_ledger"}
         },
         {
             "step": 3,
@@ -188,7 +202,8 @@
             "filter": "id_organization",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"organization_directory","filter":"id_organization","map":{"status":"status"}}
         },
         {
             "step": 4,
@@ -198,7 +213,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"create_organization_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

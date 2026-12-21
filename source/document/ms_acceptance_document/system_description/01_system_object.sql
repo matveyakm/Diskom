@@ -250,7 +250,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "acceptance_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -269,7 +270,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"acceptance_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -321,7 +323,8 @@
                 ],
                 "FK": [
                     {"id_employee": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "employee_directory", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -331,7 +334,8 @@
                 "filter": {"id_document": "id"},
                 "query": {
                     "endpoint": "acceptance_document"
-                }
+                },
+                "compensate": {"method":"post","end_point":"employee_data_ledger"}
             },
             {
                 "Step": 4,
@@ -347,7 +351,8 @@
                         ["last_name", " ", "first_name", " ", "middle_name"]
                         }
                     }
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "employee_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 5,
@@ -357,7 +362,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"acceptance_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -379,7 +385,8 @@
             "filter": "id_document",
             "query": {
                 "endpoint": "acceptance_document"
-            }
+            },
+            "compensate": {"method":"post","end_point":"employee_data_ledger"}
         },
         {
             "step": 3,
@@ -388,7 +395,8 @@
             "filter": "id_employee",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"employee_directory","filter":"id_employee","map":{"status":"status"}}
         },
         {
             "step": 4,
@@ -398,7 +406,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"acceptance_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

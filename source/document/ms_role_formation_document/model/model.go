@@ -16,7 +16,7 @@ type Object struct {
 	IdPrivilege    int64     `gorm:"column:id_privilege" json:"id_privilege"`
 	Prefix         int16     `gorm:"column:prefix" json:"prefix"`
 	IdUser         int64     `gorm:"column:id_user" json:"id_user"`
-	TransactionId  string    `gorm:"column:id_transaction" json:"transaction_id"`
+	TransactionId  string    `gorm:"column:id_transaction" json:"id_transaction"`
 }
 
 func (o *Object) GetID() int64 {

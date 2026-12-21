@@ -45,6 +45,7 @@ COPY ./source/ledger/ms_role_privilege_data_ledger/go.mod ./ledger/ms_role_privi
 COPY ./source/ledger/ms_staff_placement_ledger/go.mod ./ledger/ms_staff_placement_ledger/
 
 COPY ./source/system/ms_system_document_link/go.mod ./system/ms_system_document_link/
+COPY ./source/system/ms_system_saga_orchestrator/go.mod ./system/ms_system_saga_orchestrator/
 COPY ./source/shared/go.mod ./shared/
 COPY ./source/shared/go.sum ./shared/
 
@@ -93,6 +94,7 @@ COPY ./source/ledger/ms_role_privilege_data_ledger/ ./ledger/ms_role_privilege_d
 COPY ./source/ledger/ms_staff_placement_ledger/ ./ledger/ms_staff_placement_ledger/
 
 COPY ./source/system/ms_system_document_link/ ./system/ms_system_document_link/
+COPY ./source/system/ms_system_saga_orchestrator/ ./system/ms_system_saga_orchestrator/
 COPY ./source/shared/ ./shared/
 
 WORKDIR /app/ledger/ms_employee_data_ledger

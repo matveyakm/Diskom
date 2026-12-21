@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "status", "label": "", "type": "status", "hidden": false },
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false },
         { "field": "ddate", "label": "Дата", "hidden": false },
         { "field": "dnumber", "label": "Номер", "hidden": false },
         { "field": "id_committee", "label": "Комитет", "hidden": false, "end_point": "organization_directory" }
@@ -144,7 +144,8 @@
                 "FK":
                 [
                     {"id": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "symbolism_document", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 2,
@@ -173,7 +174,8 @@
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"symbolism_document","filter":"id","map":{"status":"status"}}
             },
             {
                 "Step": 2,
@@ -239,7 +241,8 @@
                     {"comment":          "comment"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "symbolism_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
                 "Step": 3,
@@ -249,7 +252,8 @@
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"symbolism_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -278,7 +282,8 @@
             "end_point": "symbolism_data_ledger",
             "map": [
                 {"id_document": "id"}
-            ]
+            ],
+            "compensate": {"method":"post","end_point":"symbolism_data_ledger"}
         },
         {
             "step": 4,
@@ -288,7 +293,8 @@
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"symbolism_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

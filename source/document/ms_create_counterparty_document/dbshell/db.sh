@@ -56,4 +56,5 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
   COMMENT ON COLUMN ${DB_TABLENAME}.middle_accusative    IS 'Patronymic in the accusative case';
   COMMENT ON COLUMN ${DB_TABLENAME}.id_transaction       IS 'Transaction ID';
 
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_${DB_TABLENAME}_id_transaction ON public.${DB_TABLENAME} (id_transaction) WHERE id_transaction IS NOT NULL AND id_transaction <> '';
 EOSQL

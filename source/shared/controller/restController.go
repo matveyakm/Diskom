@@ -163,11 +163,34 @@ func (r *CRUDRepository[T]) Create(w http.ResponseWriter, req *http.Request) {
 	}
 	defer req.Body.Close()
 
+	// Ключ идемпотентности (env IDEMPOTENCY_COLUMN; без него поведение прежнее).
+	idemCol, idemErr := idempotencyColumn()
+	if idemErr != nil {
+		r.writeError(w, "Invalid IDEMPOTENCY_COLUMN configuration: "+idemErr.Error(), http.StatusInternalServerError)
+		return
+	}
+
 	// Начинаем транзакцию
 	tx := r.db.Begin()
 	if tx.Error != nil {
 		r.writeError(w, "Failed to start transaction", http.StatusInternalServerError)
 		return
+	}
+
+	// Повторная доставка POST с тем же ключом: строку уже создали — отдаём её
+	// (200), а не плодим дубль. Advisory-lock держится до конца транзакции.
+	if idemCol != "" {
+		existing, found, ierr := r.idempotentHit(tx, idemCol, &entity)
+		if ierr != nil {
+			tx.Rollback()
+			r.writeError(w, "Failed to check idempotency key: "+ierr.Error(), http.StatusInternalServerError)
+			return
+		}
+		if found {
+			tx.Rollback()
+			r.writeJSONResponse(w, existing, http.StatusOK)
+			return
+		}
 	}
 
 	// Выполняем операцию в транзакции

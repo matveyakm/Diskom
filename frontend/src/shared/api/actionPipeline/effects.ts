@@ -33,6 +33,18 @@ export interface ProcessingStep {
     merge?: boolean;
     FK?: Record<string, string>[];
     conditions?: Record<string, unknown>[];
+    // compensate: откат шага теми же полями. Исполняется оркестратором,
+    // на превью последствий не влияет (движок читает только известные поля).
+    compensate?: CompensationStep;
+}
+
+export interface CompensationStep {
+    method?: string;
+    end_point: string;
+    map?: Record<string, unknown>[] | Record<string, unknown>;
+    fields?: Record<string, unknown>[];
+    filter?: string | Record<string, unknown>;
+    query?: Record<string, unknown>;
 }
 
 export type PipelineEffectVerb = "read" | "create" | "update" | "delete";

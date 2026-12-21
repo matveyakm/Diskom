@@ -17,7 +17,6 @@ auth/parameters.env
 # Go build artifacts and local logs
 source/**/main
 auth/forward-auth
-source/report/ms_job_report/ms_job_report
 *.test
 *.out
 *.log

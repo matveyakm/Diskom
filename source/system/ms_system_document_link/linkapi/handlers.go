@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 
+	"shared/httpx"
+
 	"ms_system_document_link/model"
 )
 
@@ -28,10 +30,10 @@ func (a *API) handleLink(w http.ResponseWriter, r *http.Request) {
 		case http.MethodDelete:
 			a.handleDelete(w, r)
 		default:
-			writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+			httpx.WriteError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		}
 	default:
-		writeError(w, http.StatusNotFound, "Not found")
+		httpx.WriteError(w, http.StatusNotFound, "Not found")
 	}
 }
 
@@ -46,11 +48,11 @@ func (a *API) handleList(w http.ResponseWriter, r *http.Request) {
 	case parentEndpoint != "":
 		parentID, ok := parseID(q.Get("parent_id"))
 		if !ok {
-			writeError(w, http.StatusBadRequest, "Invalid parent_id")
+			httpx.WriteError(w, http.StatusBadRequest, "Invalid parent_id")
 			return
 		}
 		if err = validateEndpoint(parentEndpoint); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			httpx.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		err = a.db.Where(
@@ -60,11 +62,11 @@ func (a *API) handleList(w http.ResponseWriter, r *http.Request) {
 	case childEndpoint != "":
 		childID, ok := parseID(q.Get("child_id"))
 		if !ok {
-			writeError(w, http.StatusBadRequest, "Invalid child_id")
+			httpx.WriteError(w, http.StatusBadRequest, "Invalid child_id")
 			return
 		}
 		if err = validateEndpoint(childEndpoint); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			httpx.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		err = a.db.Where(
@@ -72,44 +74,44 @@ func (a *API) handleList(w http.ResponseWriter, r *http.Request) {
 			childEndpoint, childID,
 		).Find(&links).Error
 	default:
-		writeError(w, http.StatusBadRequest, "parent_endpoint or child_endpoint is required")
+		httpx.WriteError(w, http.StatusBadRequest, "parent_endpoint or child_endpoint is required")
 		return
 	}
 	if err != nil {
 		log.Printf("list links: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to list links")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to list links")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": links})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": links})
 }
 
 func (a *API) handleUpsert(w http.ResponseWriter, r *http.Request) {
 	link, err := decodeLink(w, r)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := a.upsert(&link); err != nil {
 		log.Printf("upsert link: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to save link")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to save link")
 		return
 	}
-	writeJSON(w, http.StatusCreated, link)
+	httpx.WriteJSON(w, http.StatusCreated, link)
 }
 
 func (a *API) handleBatch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		httpx.WriteError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	var links []model.Link
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
 	if err := decoder.Decode(&links); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid request body")
+		httpx.WriteError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 	if len(links) > 500 {
-		writeError(w, http.StatusBadRequest, "Too many links in batch")
+		httpx.WriteError(w, http.StatusBadRequest, "Too many links in batch")
 		return
 	}
 
@@ -123,7 +125,7 @@ func (a *API) handleBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		saved++
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"saved": saved, "failed": failed})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"saved": saved, "failed": failed})
 }
 
 func (a *API) handleDelete(w http.ResponseWriter, r *http.Request) {
@@ -131,11 +133,11 @@ func (a *API) handleDelete(w http.ResponseWriter, r *http.Request) {
 	childEndpoint := strings.TrimSpace(q.Get("child_endpoint"))
 	childID, ok := parseID(q.Get("child_id"))
 	if !ok {
-		writeError(w, http.StatusBadRequest, "Invalid child_id")
+		httpx.WriteError(w, http.StatusBadRequest, "Invalid child_id")
 		return
 	}
 	if err := validateEndpoint(childEndpoint); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := a.db.Where(
@@ -143,7 +145,7 @@ func (a *API) handleDelete(w http.ResponseWriter, r *http.Request) {
 		childEndpoint, childID,
 	).Delete(&model.Link{}).Error; err != nil {
 		log.Printf("delete link: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to delete link")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to delete link")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -151,31 +153,31 @@ func (a *API) handleDelete(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handleComponent(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		httpx.WriteError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	q := r.URL.Query()
 	endpoint := strings.TrimSpace(q.Get("endpoint"))
 	if err := validateEndpoint(endpoint); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	id, ok := parseID(q.Get("id"))
 	if !ok {
-		writeError(w, http.StatusBadRequest, "Invalid id")
+		httpx.WriteError(w, http.StatusBadRequest, "Invalid id")
 		return
 	}
 
 	root, err := a.findRoot(endpoint, id)
 	if err != nil {
 		log.Printf("find root: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to find root")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to find root")
 		return
 	}
 	edges, err := a.findDescendants(root)
 	if err != nil {
 		log.Printf("find descendants: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to load component")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to load component")
 		return
 	}
 
@@ -193,7 +195,7 @@ func (a *API) handleComponent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, componentResponse{Root: root, Edges: edges, Tree: tree})
+	httpx.WriteJSON(w, http.StatusOK, componentResponse{Root: root, Edges: edges, Tree: tree})
 }
 
 func (a *API) handleTree(w http.ResponseWriter, r *http.Request) {
@@ -203,7 +205,7 @@ func (a *API) handleTree(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		a.handleTreeUpsert(w, r)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		httpx.WriteError(w, http.StatusMethodNotAllowed, "Method not allowed")
 	}
 }
 
@@ -211,10 +213,10 @@ func (a *API) handleTreeList(w http.ResponseWriter, r *http.Request) {
 	trees := make([]model.Tree, 0)
 	if err := a.db.Order("name, root_endpoint, root_id").Find(&trees).Error; err != nil {
 		log.Printf("list trees: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to list trees")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to list trees")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": trees})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": trees})
 }
 
 func (a *API) handleTreeUpsert(w http.ResponseWriter, r *http.Request) {
@@ -225,21 +227,21 @@ func (a *API) handleTreeUpsert(w http.ResponseWriter, r *http.Request) {
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	if err := decoder.Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid request body")
+		httpx.WriteError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 	body.Endpoint = strings.TrimSpace(body.Endpoint)
 	if err := validateEndpoint(body.Endpoint); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if body.ID <= 0 {
-		writeError(w, http.StatusBadRequest, "Invalid id")
+		httpx.WriteError(w, http.StatusBadRequest, "Invalid id")
 		return
 	}
 	name := strings.TrimSpace(body.Name)
 	if len([]rune(name)) > 255 {
-		writeError(w, http.StatusBadRequest, "Tree name is too long")
+		httpx.WriteError(w, http.StatusBadRequest, "Tree name is too long")
 		return
 	}
 
@@ -248,14 +250,14 @@ func (a *API) handleTreeUpsert(w http.ResponseWriter, r *http.Request) {
 	root, err := a.findRoot(body.Endpoint, body.ID)
 	if err != nil {
 		log.Printf("tree: find root: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to find root")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to find root")
 		return
 	}
 	tree, err := a.saveTree(root, name)
 	if err != nil {
 		log.Printf("tree: save: %v", err)
-		writeError(w, http.StatusInternalServerError, "Failed to save tree")
+		httpx.WriteError(w, http.StatusInternalServerError, "Failed to save tree")
 		return
 	}
-	writeJSON(w, http.StatusOK, tree)
+	httpx.WriteJSON(w, http.StatusOK, tree)
 }

@@ -33,4 +33,5 @@ UNIQUE (id, id_basis)
   COMMENT ON COLUMN ${DB_TABLENAME}.prefix IS 'Prefix';
   COMMENT ON COLUMN ${DB_TABLENAME}.id_transaction IS 'Id Transaction';
   COMMENT ON COLUMN ${DB_TABLENAME}.id_user IS 'Id User';
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_${DB_TABLENAME}_id_transaction ON public.${DB_TABLENAME} (id_transaction) WHERE id_transaction IS NOT NULL AND id_transaction <> '';
 EOSQL

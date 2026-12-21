@@ -34,6 +34,7 @@ export const useDeleteDocument = <T extends TableRow = TableRow>({
                 pipelineConfig,
                 [],
                 tableMeta?.id,
+                docName,
             );
         } else {
             await tableApi(docName).delete(id);

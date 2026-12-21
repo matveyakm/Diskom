@@ -37,7 +37,7 @@
     'document.png',
     '{
       "columns": [
-        { "field": "id_document", "label": "Документ", "end_point": "document_directory"},
+        { "field": "id_document", "label": "Документ" },
         { "field": "ddate", "label": "Дата"},
         { "field": "endpoint", "label": "Тип документа"},
         { "field": "id_employee", "label": "Сотрудник", "end_point": "employee_directory"},

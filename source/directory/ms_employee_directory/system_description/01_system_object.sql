@@ -38,7 +38,7 @@
     '{
       "columns": [
         { "field": "id", "label": "", "hidden": true},
-        { "field": "status", "label": "", "type": "status", "hidden": false},
+        { "field": "status", "label": "Статус", "type": "status", "hidden": false},
         { "field": "name", "label": "ФИО", "hidden": false},
         { "field": "description", "label": "Описание", "hidden": false}
       ]
@@ -65,7 +65,7 @@
     { "delete": "false" },
     { "accept": "false" },
     { "create_related_documents": "false" }
-    ],
+    ]
     }',
     '',
     '',

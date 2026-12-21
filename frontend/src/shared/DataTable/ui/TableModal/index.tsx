@@ -11,7 +11,7 @@ import {resolveBlockRenderer} from "./blocks/blockRegistry";
 import {getRowValue} from "./utils";
 import {useDocumentForm} from "./useDocumentForm";
 import {useSaveDocument} from "./useSaveDocument";
-import {describePipelineEffects, formatPipelineEffect, parseActionConfig, describeActionError} from "@/shared/api/actionPipeline";
+import {describePipelineEffects, formatPipelineEffect, parseActionConfig, describeSagaError} from "@/shared/api/actionPipeline";
 import type {MenuItem} from "@/shared/api/fetchMenuData/types";
 import type {PipelineEffect} from "@/shared/api/actionPipeline";
 import {useDeleteDocument} from "./useDeleteDocument";
@@ -67,6 +67,11 @@ const pipelineMessage = (question: string, consequences: string, effects: Pipeli
 
 const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docName, fields, blocks, mode, tableMeta, onSavedRow, basis, onOpenDocument, onOpenTree, canOpenTree, onRootCreated}: TableModalProps<T>) => {
     const queryClient = useQueryClient();
+    const resolveEndPointName = (endPoint: string): string => {
+        const menuData = queryClient.getQueryData<MenuItem[]>(["menuData"]);
+        const item = menuData?.find(i => i.ref === endPoint);
+        return item?.table_title || item?.name || endPoint;
+    };
     const [dialog, setDialog] = useState<DialogState>(null);
     const [printOpen, setPrintOpen] = useState(false);
 
@@ -171,7 +176,7 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
     const {mutate: deleteRow, isPending: isDeleting} = useDeleteDocument<T>({
         docName, selectedRow, tableMeta,
         onSuccess: onClose,
-        onError: (err) => showAlert(`Не удалось удалить запись (${describeActionError(err)}).`),
+        onError: (err) => showAlert(describeSagaError(err, resolveEndPointName, "Не удалось удалить запись")),
     });
 
     const {mutate: acceptRow, mutateAsync: acceptRowAsync, isPending: isAccepting} = useAcceptDocument<T>({
@@ -227,7 +232,7 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
                 }
                 showSavedRow(row);
             },
-            onError: () => showAlert("Не удалось сохранить изменения. Проверьте введенные данные."),
+            onError: (err) => showAlert(describeSagaError(err, resolveEndPointName, "Не удалось сохранить изменения")),
         });
     };
 
@@ -237,8 +242,8 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
         let saved: Record<string, unknown>;
         try {
             saved = await saveRowAsync(body);
-        } catch {
-            showAlert("Не удалось сохранить изменения. Проверьте введенные данные.");
+        } catch (err) {
+            showAlert(describeSagaError(err, resolveEndPointName, "Не удалось сохранить изменения"));
             return;
         }
         const savedId = saved.id ?? (selectedRow as TableRow | null)?.id;
@@ -254,7 +259,7 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
         try {
             await acceptRowAsync(rowForAccept);
         } catch (err) {
-            showAlert(`Документ сохранён, но провести не удалось (${describeActionError(err)}). Проверьте данные и проведите позже.`);
+            showAlert(describeSagaError(err, resolveEndPointName, "Документ сохранён, но провести не удалось"));
             return;
         }
         // Проведение ставит status 2 (терминальный шаг всех on_acceptance) —
@@ -291,7 +296,7 @@ const TableModal = <T extends TableRow = TableRow>({selectedRow, onClose, docNam
                         onClose();
                     }
                 },
-                onError: (err) => showAlert(`Не удалось провести документ (${describeActionError(err)}).`),
+                onError: (err) => showAlert(describeSagaError(err, resolveEndPointName, "Не удалось провести документ")),
             });
         });
     };

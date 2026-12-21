@@ -37,12 +37,12 @@ func TestPrintIfValidation(t *testing.T) {
 	             "then": [{"type": "text", "text": "A"}], "else": [{"type": "text", "text": "B"}]}],
 	   "else": []}
 	]}`)
-  // Слот-картинка — ок.
-  mustParsePrint(t, `{"blocks": [
+	// Слот-картинка — ок.
+	mustParsePrint(t, `{"blocks": [
     {"type": "image", "slot": "emblem", "params": {"committee": "1"}, "width": 22}
   ]}`)
-  // Текст-слот — ок; текст+слот вместе — нет.
-  mustParsePrint(t, `{"blocks": [
+	// Текст-слот — ок; текст+слот вместе — нет.
+	mustParsePrint(t, `{"blocks": [
     {"type": "text", "slot": "career", "size": 14}
   ]}`)
 	for _, bad := range []string{

@@ -43,6 +43,7 @@ export const useAcceptDocument = <T extends TableRow = TableRow>({
             pipelineConfig,
             fields,
             tableMeta?.id,
+            docName,
         );
     };
 

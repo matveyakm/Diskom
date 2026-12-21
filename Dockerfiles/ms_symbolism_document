@@ -19,6 +19,7 @@ COPY ./source/directory/ms_roles_directory/go.mod ./directory/ms_roles_directory
 COPY ./source/document/ms_appointment_document/go.mod ./document/ms_appointment_document/
 COPY ./source/document/ms_dismissal_document/go.mod ./document/ms_dismissal_document/
 COPY ./source/system/ms_system_document_link/go.mod ./system/ms_system_document_link/
+COPY ./source/system/ms_system_saga_orchestrator/go.mod ./system/ms_system_saga_orchestrator/
 COPY ./source/document/ms_employee_change_document/go.mod ./document/ms_employee_change_document/
 COPY ./source/reports/ms_career_report/go.mod ./reports/ms_career_report/
 COPY ./source/document/ms_position_removal_document/go.mod ./document/ms_position_removal_document/
@@ -69,6 +70,7 @@ COPY ./source/directory/ms_roles_directory/ ./directory/ms_roles_directory/
 COPY ./source/document/ms_appointment_document/ ./document/ms_appointment_document/
 COPY ./source/document/ms_dismissal_document/ ./document/ms_dismissal_document/
 COPY ./source/system/ms_system_document_link/ ./system/ms_system_document_link/
+COPY ./source/system/ms_system_saga_orchestrator/ ./system/ms_system_saga_orchestrator/
 COPY ./source/document/ms_employee_change_document/ ./document/ms_employee_change_document/
 COPY ./source/reports/ms_career_report/ ./reports/ms_career_report/
 COPY ./source/document/ms_position_removal_document/ ./document/ms_position_removal_document/
