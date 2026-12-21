@@ -207,18 +207,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "department_data_ledger",
-            "filter": "id_document",
+            "filter": {"id_document": "id"},
             "compensate": {"method":"post","end_point":"department_data_ledger"}
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "department_directory",
-            "filter": "id_department",
-            "fields": {
-                "status": 0
-            },
-            "compensate": {"method":"put","end_point":"department_directory","filter":"id_department","map":{"status":"status"}}
+            "filter": {"id": "id_department"},
+            "map": [
+                {"status": 0}
+            ],
+            "compensate": {"method":"put","end_point":"department_directory","filter":{"id":"id_department"},"map":{"status":"status"}}
         },
         {
             "step": 4,

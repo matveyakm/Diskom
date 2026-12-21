@@ -192,18 +192,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "organization_data_ledger",
-            "filter": "id_document",
+            "filter": {"id_document": "id"},
             "compensate": {"method":"post","end_point":"organization_data_ledger"}
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "organization_directory",
-            "filter": "id_organization",
-            "fields": {
-                "status": 0
-            },
-            "compensate": {"method":"put","end_point":"organization_directory","filter":"id_organization","map":{"status":"status"}}
+            "filter": {"id": "id_organization"},
+            "map": [
+                {"status": 0}
+            ],
+            "compensate": {"method":"put","end_point":"organization_directory","filter":{"id":"id_organization"},"map":{"status":"status"}}
         },
         {
             "step": 4,

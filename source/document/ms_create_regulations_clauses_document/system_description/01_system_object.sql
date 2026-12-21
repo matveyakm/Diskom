@@ -184,18 +184,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "regulations_clauses_data_ledger",
-            "filter": "id_document",
+            "filter": {"id_document": "id"},
             "compensate": {"method":"post","end_point":"regulations_clauses_data_ledger"}
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "regulations_clauses_directory",
-            "filter": "id_regulations_clauses",
-            "fields": {
-                "status": 0
-            },
-            "compensate": {"method":"put","end_point":"regulations_clauses_directory","filter":"id_regulations_clauses","map":{"status":"status"}}
+            "filter": {"id": "id_regulations_clauses"},
+            "map": [
+                {"status": 0}
+            ],
+            "compensate": {"method":"put","end_point":"regulations_clauses_directory","filter":{"id":"id_regulations_clauses"},"map":{"status":"status"}}
         },
         {
             "step": 4,

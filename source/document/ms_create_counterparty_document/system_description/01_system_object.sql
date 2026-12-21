@@ -205,18 +205,18 @@
             "step": 2,
             "method": "delete",
             "end_point": "counterparty_data_ledger",
-            "filter": "id_document",
+            "filter": {"id_document": "id"},
             "compensate": {"method":"post","end_point":"counterparty_data_ledger"}
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "counterparty_directory",
-            "filter": "id_counterparty",
-            "fields": {
-                "status": 0
-            },
-            "compensate": {"method":"put","end_point":"counterparty_directory","filter":"id_counterparty","map":{"status":"status"}}
+            "filter": {"id": "id_counterparty"},
+            "map": [
+                {"status": 0}
+            ],
+            "compensate": {"method":"put","end_point":"counterparty_directory","filter":{"id":"id_counterparty"},"map":{"status":"status"}}
         },
         {
             "step": 4,

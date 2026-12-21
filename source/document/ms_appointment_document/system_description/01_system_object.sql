@@ -179,7 +179,7 @@
             "step": 2,
             "method": "delete",
             "end_point": "staff_placement_ledger",
-            "filter": "id_document",
+            "filter": {"id_document": "id"},
             "query": {
                 "endpoint": "appointment_document"
             },

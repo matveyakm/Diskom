@@ -547,12 +547,14 @@ func (r *CRUDRepository[T]) Update(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 
-	// Получаем ID из URL или из тела запроса
+	// Получаем ID из URL или из тела запроса. Из тела — по сырому JSON,
+	// а не через интерфейс модели: модели объявляют GetID на указателе,
+	// и assertion на значении T молча не срабатывал (мимо — 400 даже при
+	// корректном id в теле). Sprintf ровняет числа и строки ("62" и 62).
 	id := req.URL.Query().Get("id")
 	if id == "" {
-		// Пробуем получить ID из структуры
-		idValue := r.getIDFromEntity(entity)
-		if idValue == nil {
+		idValue, present := sent["id"]
+		if !present || idValue == nil {
 			r.writeError(w, "Missing id parameter", http.StatusBadRequest)
 			return
 		}
@@ -692,6 +694,31 @@ func (r *CRUDRepository[T]) Delete(w http.ResponseWriter, req *http.Request) {
 	// Пустой DELETE — 400, ноль совпадений — 204. Нужен шагам on_delete
 	// пайплайнов (чистка проводок и файлов по id_document).
 	params := req.URL.Query()
+
+	// Гарда до удаления: ?ids= и/или непустые предикаты фильтра.
+	// Пустой ?status= и прочий blank не должны превращаться в снос таблицы.
+	var ids []int64
+	if idsRaw := params.Get("ids"); idsRaw != "" {
+		parsed, err := parseIDs(idsRaw)
+		if err != nil {
+			tx.Rollback()
+			r.writeError(w, "Invalid ids parameter: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		ids = parsed
+	}
+	n, err := countPredicates(params)
+	if err != nil {
+		tx.Rollback()
+		r.writeError(w, "Invalid filter parameter: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if n == 0 && len(ids) == 0 {
+		tx.Rollback()
+		r.writeError(w, "Missing id parameter", http.StatusBadRequest)
+		return
+	}
+
 	filtered, ferr := applyFieldFilters(tx.Table(r.tableName), params)
 	if ferr != nil {
 		tx.Rollback()
@@ -707,11 +734,8 @@ func (r *CRUDRepository[T]) Delete(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	// Без предикатов удалять нечего — честный 400 вместо сноса таблицы.
-	if !hasDeletePredicate(params) {
-		tx.Rollback()
-		r.writeError(w, "Missing id parameter", http.StatusBadRequest)
-		return
+	if len(ids) > 0 {
+		filtered = filtered.Where("id IN ?", ids)
 	}
 	result := filtered.Delete(nil)
 	if result.Error != nil {
@@ -836,16 +860,4 @@ func (r *CRUDRepository[T]) writeError(w http.ResponseWriter, message string, st
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	json.NewEncoder(w).Encode(map[string]string{"error": message})
-}
-
-// Helper function to extract ID from entity
-func (r *CRUDRepository[T]) getIDFromEntity(entity T) interface{} {
-	type Identifiable interface {
-		GetID() int64
-	}
-
-	if identifiable, ok := any(entity).(Identifiable); ok {
-		return identifiable.GetID()
-	}
-	return nil
 }

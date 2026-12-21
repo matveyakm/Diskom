@@ -382,7 +382,7 @@
             "step": 2,
             "method": "delete",
             "end_point": "employee_data_ledger",
-            "filter": "id_document",
+            "filter": {"id_document": "id"},
             "query": {
                 "endpoint": "acceptance_document"
             },
@@ -392,11 +392,11 @@
             "step": 3,
             "method": "put",
             "end_point": "employee_directory",
-            "filter": "id_employee",
-            "fields": {
-                "status": 0
-            },
-            "compensate": {"method":"put","end_point":"employee_directory","filter":"id_employee","map":{"status":"status"}}
+            "filter": {"id": "id_employee"},
+            "map": [
+                {"status": 0}
+            ],
+            "compensate": {"method":"put","end_point":"employee_directory","filter":{"id":"id_employee"},"map":{"status":"status"}}
         },
         {
             "step": 4,
