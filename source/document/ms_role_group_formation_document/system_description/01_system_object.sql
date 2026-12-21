@@ -66,30 +66,16 @@
             {
                 "Step": 1,
                 "method": "post",
-                "end_point": "document",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "post",
                 "end_point": "role_group_formation_document",
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "FK":
+                [
+                    {"id": "id"}
+                ],
+                "compensate": {"method": "delete", "end_point": "role_group_formation_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -100,36 +86,16 @@
             {
                 "Step": 1,
                 "method": "put",
-                "end_point": "document",
+                "end_point": "role_group_formation_document",
                 "filter": "id",
                 "conditions": [
                     {"status": 1}
                 ],
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"id_role_group":"id_role_group"},
-                    {"id_role":"id_role"},
-                    {"id_employee":"id_employee"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "put",
-                "end_point": "role_group_formation_document",
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"role_group_formation_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -163,23 +129,6 @@
             },
             {
                 "Step": 2,
-                "method": "put",
-                "hide_in_preview": true,
-                "end_point": "document",
-                "filter":"id",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":2},
-                    {"id_user":1},
-                    {"prefix":"prefix"},
-                    {"id_transaction":"id_transaction"}
-                ]
-            },
-            {
-                "Step": 3,
                 "method": "post",
                 "end_point": "role_group_data_ledger",
                 "map": [
@@ -192,17 +141,19 @@
                     {"id_employee":"id_employee"},
                     {"prefix": "prefix"},
                     {"id_transaction":  "id_transaction"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "role_group_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
-                "Step": 4,
+                "Step": 3,
                 "method": "put",
                 "hide_in_preview": true,
                 "end_point": "role_group_formation_document",
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"role_group_formation_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -215,33 +166,28 @@
             "method": "get",
             "hide_in_preview": true,
             "end_point": "role_group_formation_document",
-            "filter": "id"
+            "filter": "id",
+            "FK": [
+                {"id_document": "id"}
+            ]
         },
         {
             "step": 2,
             "method": "delete",
             "end_point": "role_group_data_ledger",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"role_group_data_ledger"}
         },
         {
             "step": 3,
-            "method": "put",
-            "hide_in_preview": true,
-            "end_point": "document",
-            "filter": "id",
-            "fields": {
-                "status": 0
-            }
-        },
-        {
-            "step": 4,
             "method": "put",
             "hide_in_preview": true,
             "end_point": "role_group_formation_document",
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"role_group_formation_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

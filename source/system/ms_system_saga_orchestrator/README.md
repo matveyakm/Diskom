@@ -35,7 +35,7 @@ DDL — только `dbshell/db.sh` (правило P-07, без AutoMigrate в
 
 ## Адреса
 
-- postgres `172.25.0.113:5434`, api `172.25.0.114:8443`.
+- postgres `172.25.0.119:5434`, api `172.25.0.120:8443`.
 - Наружу через Traefik: `PathPrefix(/api/saga)`.
 - Шаги уходят во внутреннюю сеть по `SERVICE_URL_TEMPLATE=http://api_ms_{ref}:8443`
   (для `end_point == "document"` сервис берётся из `document_endpoint`).

@@ -65,30 +65,16 @@
             {
                 "Step": 1,
                 "method": "post",
-                "end_point": "document",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "post",
                 "end_point": "create_role_document",
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "FK":
+                [
+                    {"id": "id"}
+                ],
+                "compensate": {"method": "delete", "end_point": "create_role_document", "filter": {"id_transaction": "id_transaction"}}
             }
         ]
     }',
@@ -99,35 +85,16 @@
             {
                 "Step": 1,
                 "method": "put",
-                "end_point": "document",
+                "end_point": "create_role_document",
                 "filter": "id",
                 "conditions": [
                     {"status": 1}
                 ],
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"name":"name"},
-                    {"note":"note"},
-                    {"status":1},
-                    {"id_user":1},
-                    {"prefix":0},
-                    {"id_transaction":"id_transaction"}
-                ],
-                "FK":
-                [
-                    {"id": "id"}
-                ]
-            },
-            {
-                "Step": 2,
-                "method": "put",
-                "end_point": "create_role_document",
                 "fields":
                 [
                     {"status": 1}
-                ]
+                ],
+                "compensate": {"method":"put","end_point":"create_role_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -159,23 +126,6 @@
             },
             {
                 "Step": 2,
-                "method": "put",
-                "hide_in_preview": true,
-                "end_point": "document",
-                "filter":"id",
-                "map":
-                [
-                    {"ddate":"ddate"},
-                    {"dnumber":"dnumber"},
-                    {"note":"note"},
-                    {"status":2},
-                    {"id_user":1},
-                    {"prefix":"prefix"},
-                    {"id_transaction":"id_transaction"}
-                ]
-            },
-            {
-                "Step": 3,
                 "method": "post",
                 "end_point": "roles_directory",
                 "map": [
@@ -183,14 +133,16 @@
                     {"prefix":"prefix"},
                     {"status": 1},
                     {"id_basis": "id"},
+                    {"endpoint_basis": "create_role_document"},
                     {"name": "name"}
                 ],
                 "FK": [
                     {"id_role": "id"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "roles_directory", "filter": {"id_transaction": "id_transaction"}}
             },
             {
-                "Step": 4,
+                "Step": 3,
                 "method": "post",
                 "end_point": "role_data_ledger",
                 "map": [
@@ -198,23 +150,22 @@
                     {"id_document":      "id"},
                     {"ddate":            "ddate"},
                     {"id_role":          "id_role"},
-                    {"id_organization":  "id_organization"},
-                    {"id_employee":      "id_employee"},
-                    {"job_title":        "job_title"},
                     {"name":             "name"},
                     {"prefix":           "prefix"},
                     {"id_transaction":   "id_transaction"}
-                ]
+                ],
+                "compensate": {"method": "delete", "end_point": "role_data_ledger", "filter": {"id_transaction": "id_transaction"}}
             },
             {
-                "Step": 5,
+                "Step": 4,
                 "method": "put",
                 "hide_in_preview": true,
                 "end_point": "create_role_document",
                 "filter": "id",
                 "fields": {
                     "status": 2
-                }
+                },
+                "compensate": {"method":"put","end_point":"create_role_document","filter":"id","map":{"status":"status"}}
             }
         ]
     }',
@@ -227,42 +178,38 @@
             "method": "get",
             "hide_in_preview": true,
             "end_point": "create_role_document",
-            "filter": "id"
+            "filter": "id",
+            "FK": [
+                {"id_document": "id"}
+            ]
         },
         {
             "step": 2,
             "method": "delete",
             "end_point": "role_data_ledger",
-            "filter": "id_document"
+            "filter": "id_document",
+            "compensate": {"method":"post","end_point":"role_data_ledger"}
         },
         {
             "step": 3,
             "method": "put",
             "end_point": "roles_directory",
-            "filter": "id_role",
-            "fields": {
-                "status": 0
-            }
+            "filter": {"id": "id_role"},
+            "map": [
+                {"status": 0}
+            ],
+            "compensate": {"method":"put","end_point":"roles_directory","filter":{"id":"id_role"},"map":{"status":"status"}}
         },
         {
             "step": 4,
-            "method": "put",
-            "hide_in_preview": true,
-            "end_point": "document",
-            "filter": "id",
-            "fields": {
-                "status": 0
-            }
-        },
-        {
-            "step": 5,
             "method": "put",
             "hide_in_preview": true,
             "end_point": "create_role_document",
             "filter": "id",
             "fields": {
                 "status": 0
-            }
+            },
+            "compensate": {"method":"put","end_point":"create_role_document","filter":"id","map":{"status":"status"}}
         }
     ]
     }',

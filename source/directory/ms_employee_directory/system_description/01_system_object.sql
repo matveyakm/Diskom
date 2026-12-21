@@ -65,7 +65,7 @@
     { "delete": "false" },
     { "accept": "false" },
     { "create_related_documents": "false" }
-    ],
+    ]
     }',
     '',
     '',

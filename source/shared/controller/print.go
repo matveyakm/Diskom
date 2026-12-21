@@ -989,9 +989,9 @@ func (s *printStore) get(token string) (printFile, bool) {
 // файл отдан, но внутри красные ОШИБКА/квадраты — фронт предупреждает,
 // скачивание при этом доступно.
 type printResponse struct {
-	Token    string          `json:"token"`
-	Size     int             `json:"size"`
-	Filename string          `json:"filename"`
-	Mime     string          `json:"mime"`
-	Warnings []PrintProblem  `json:"warnings,omitempty"`
+	Token    string         `json:"token"`
+	Size     int            `json:"size"`
+	Filename string         `json:"filename"`
+	Mime     string         `json:"mime"`
+	Warnings []PrintProblem `json:"warnings,omitempty"`
 }

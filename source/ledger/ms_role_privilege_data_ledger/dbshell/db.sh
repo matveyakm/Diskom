@@ -34,4 +34,5 @@ psql -v ON_ERROR_STOP=1 --username "${DB_USER}" --dbname "${DB_NAME}" <<-EOSQL
   COMMENT ON COLUMN ${DB_TABLENAME}.id_privilege         IS 'Operation identify ( 0 - ban, 1 - view, 2 - edit, 3 - accept, 4 - delete )';
   COMMENT ON COLUMN ${DB_TABLENAME}.id_transaction       IS 'Transaction identify';
 
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_${DB_TABLENAME}_id_transaction ON public.${DB_TABLENAME} (id_transaction) WHERE id_transaction IS NOT NULL AND id_transaction <> '';
 EOSQL
